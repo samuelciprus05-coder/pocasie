@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 12;
+const VERSION = 13;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -25,11 +25,16 @@ function icon(c, day = 1, n = 28) {
   return svg(k === 'clear' ? sun : c === 2 ? `<g transform="translate(7 -2) scale(.72)">${sun}</g>${cloud(2)}` : c >= 45 && c <= 48 ? cloud(-4) + line('M5 17.500h14M7 21h10', '#fff') : k === 'cloud' ? cloud(0)
     : cloud(-4) + (k === 'snow' ? line('M8 18v.01M12 18v.01M16 18v.01M10 21.500v.01M14 21.500v.01', '#fff', 2.2) : c >= 95 ? line('M12.500 15.500l-2 3.500h3l-2 3.500', '#ffd60a') : line('M8.500 17l-1 4M12.500 17l-1 4M16.500 17l-1 4', '#6fd0ff')), n, text(c, day));
 }
+// How far apart the models are. The forecast is their median, so the one model furthest from it does not count.
+function most(a) {
+  a = a.filter(x => x != null).sort((x, y) => x - y); if (a.length < 4) return a;
+  const m = median(a); return m - a[0] > a.at(-1) - m ? a.slice(1) : a.slice(0, -1);
+}
 function agree(...lists) {
-  lists = lists.map(a => a.filter(x => x != null));
+  lists = lists.map(most);
   if (lists[0].length < 3) return ['', 'Málo modelov na porovnanie'];
-  const s = Math.max(...lists.map(a => Math.max(...a) - Math.min(...a)));
-  return s <= 2.5 ? ['good', 'Modely sa zhodujú'] : s <= 5 ? ['mid', 'Modely sa trochu líšia'] : ['bad', 'Modely sa výrazne líšia'];
+  const s = Math.max(...lists.map(a => a.at(-1) - a[0]));
+  return s <= 3 ? ['good', 'Väčšina modelov sa zhoduje'] : s <= 6 ? ['mid', 'Modely sa trochu líšia'] : ['bad', 'Modely sa výrazne líšia'];
 }
 const STOPS = [[-15, 90, 110, 255], [-5, 50, 145, 255], [3, 90, 200, 250], [11, 110, 215, 150], [18, 205, 215, 70], [26, 255, 170, 50], [34, 255, 85, 65]];
 function tint(t) {
@@ -96,8 +101,8 @@ function draw(d) {
   document.querySelector('meta[name=theme-color]').content = getComputedStyle($('sky')).getPropertyValue('--a').trim();
   $('temp').textContent = deg(b.temp); $('cond').textContent = text(code, day);
   $('range').textContent = `Max ${deg(b.hi)}  Min ${deg(b.lo)}`;
-  const known = b.temps.filter(x => x != null);
-  $('trust').textContent = `${agree(b.temps)[1]}: ${deg(Math.min(...known))} až ${deg(Math.max(...known))}`;
+  const known = most(b.temps);
+  $('trust').textContent = `${agree(b.temps)[1]}: ${deg(known[0])} až ${deg(known.at(-1))}`;
   $('mini').children[0].textContent = here().name; $('mini').children[1].textContent = `${deg(b.temp)} | ${text(code, day)}`;
   $('main').hidden = false;
   forecast();
@@ -166,7 +171,7 @@ function forecast() {
     const s = hrs('wind_speed_10m', j), g = hrs('wind_gusts_10m', j), xy = a => a.map((v, n) => `${(n * 108 / 23).toFixed(1)} ${(30 - v / top * 28).toFixed(1)}`);
     return start('wi') + `<svg viewBox="0 0 108 32" width="108" height="32" aria-hidden="true"><path d="M${xy(g).join('L')}L${xy(s).reverse().join('L')}z" fill="#3ed6c64d"/><path d="M${xy(s).join('L')}" fill="none" stroke="#3ed6c6" stroke-width="2.500" stroke-linejoin="round"/></svg><span class="r">${num(Math.min(...s))} – ${num(Math.max(...g))} <span class="u">km/h</span></span></button>`;
   }).join('');
-  $('dayhint').textContent = 'Ťukni na deň pre jeho hodiny. ' + {temp: 'Bodka vpravo: zelená istá predpoveď, žltá menej, červená neistá.', rain: 'Stĺpce sú po dvoch hodinách.', wind: 'Čiara je vietor, plocha nárazy.'}[tab];
+  $('dayhint').textContent = 'Ťukni na deň pre jeho hodiny. ' + {temp: 'Bodka: zelená znamená, že sa modely zhodujú, žltá, že sa líšia o 3 až 6 stupňov, červená o viac.', rain: 'Stĺpce sú po dvoch hodinách.', wind: 'Čiara je vietor, plocha nárazy.'}[tab];
 }
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; forecast(); $('tabs').querySelector(`[data-tab=${tab}]`).focus({preventScroll: true}) } };
 $('days').onclick = e => { const b = e.target.closest('.d'); if (!b) return; const j = +b.dataset.day; pick = pick === j ? null : j; forecast(); $('hours').scrollLeft = 0; if (pick != null && $('hours').getBoundingClientRect().top < 70) $('hero').nextElementSibling.scrollIntoView({behavior: 'smooth'}) };
