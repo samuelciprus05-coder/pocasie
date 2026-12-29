@@ -23,10 +23,10 @@ function icon(c, day = 1, n = 28) {
   return svg(k === 'clear' ? sun : c === 2 ? `<g transform="translate(7 -2) scale(.72)">${sun}</g>${cloud(2)}` : c >= 45 && c <= 48 ? cloud(-4) + line('M5 17.500h14M7 21h10', '#fff') : k === 'cloud' ? cloud(0)
     : cloud(-4) + (k === 'snow' ? line('M8 18v.01M12 18v.01M16 18v.01M10 21.500v.01M14 21.500v.01', '#fff', 2.2) : c >= 95 ? line('M12.500 15.500l-2 3.500h3l-2 3.500', '#ffd60a') : line('M8.500 17l-1 4M12.500 17l-1 4M16.500 17l-1 4', '#6fd0ff')), n, text(c, day));
 }
-function agree(a) {
-  a = a.filter(x => x != null);
-  if (a.length < 3) return ['', 'Málo modelov na porovnanie'];
-  const s = Math.max(...a) - Math.min(...a);
+function agree(...lists) {
+  lists = lists.map(a => a.filter(x => x != null));
+  if (lists[0].length < 3) return ['', 'Málo modelov na porovnanie'];
+  const s = Math.max(...lists.map(a => Math.max(...a) - Math.min(...a)));
   return s <= 2.5 ? ['good', 'Modely sa zhodujú'] : s <= 5 ? ['mid', 'Modely sa trochu líšia'] : ['bad', 'Modely sa výrazne líšia'];
 }
 const STOPS = [[-15, 90, 110, 255], [-5, 50, 145, 255], [3, 90, 200, 250], [11, 110, 215, 150], [18, 205, 215, 70], [26, 255, 170, 50], [34, 255, 85, 65]];
@@ -150,10 +150,12 @@ function forecast() {
   const min = Math.min(...js.map(lo)), span = Math.max(...js.map(hi)) - min || 1, pc = x => clamp((x - min) / span * 100, 0, 100);
   const hrs = (k, j) => [...Array(24)].map((_, n) => med(H, k, j * 24 + n)).map(x => x ?? 0), top = Math.max(30, ...js.map(j => Math.max(...hrs('wind_gusts_10m', j))));
   $('days').innerHTML = js.map(j => {
-    const start = c => `<button class="d ${c}" data-day="${j}" aria-pressed="${j === pick}"><span>${j === t ? 'Dnes' : dayName(D.time[j])}</span>`, p = BD.precipitation_probability_max[j];
+    const start = c => `<button class="d ${c}" data-day="${j}" aria-pressed="${j === pick}"><span>${j === t ? 'Dnes' : dayName(D.time[j])}</span>`, p = j === t ? Math.max(...BH.precipitation_probability.slice(i, (t + 1) * 24)) : BD.precipitation_probability_max[j];
     if (tab === 'temp') {
-      const [cls, label] = agree(vals(D, 'temperature_2m_max', j));
-      return start('') + `<span class="ic">${icon(middle(vals(D, 'weather_code', j)))}<span class="p">${p >= 10 ? ch(p) : ''}</span></span><span class="r lo">${deg(lo(j))}</span><span class="bar"><i style="left:${pc(lo(j))}%;right:${100 - pc(hi(j))}%;background:linear-gradient(90deg,${tint(lo(j))},${tint(hi(j))})"></i>${j === t ? `<u style="left:${pc(b.temp)}%"></u>` : ''}</span><span class="r">${deg(hi(j))}</span><span class="dot ${cls}" role="img" aria-label="${label}"></span></button>`;
+      // Today shows what is still to come, not the snow that fell in the morning
+      const c = j === t ? middle(H.time.slice(i, (t + 1) * 24).map((_, n) => middle(vals(H, 'weather_code', i + n)))) : middle(vals(D, 'weather_code', j)), sun = j !== t || H.time.slice(i, (t + 1) * 24).some((_, n) => BH.is_day[i + n]);
+      const [cls, label] = agree(vals(D, 'temperature_2m_max', j), vals(D, 'temperature_2m_min', j));
+      return start('') + `<span class="ic">${icon(c, sun)}<span class="p">${p >= 10 ? ch(p) : ''}</span></span><span class="r lo">${deg(lo(j))}</span><span class="bar"><i style="left:${pc(lo(j))}%;right:${100 - pc(hi(j))}%;background:linear-gradient(90deg,${tint(lo(j))},${tint(hi(j))})"></i>${j === t ? `<u style="left:${pc(b.temp)}%"></u>` : ''}</span><span class="r">${deg(hi(j))}</span><span class="dot ${cls}" role="img" aria-label="${label}"></span></button>`;
     }
     if (tab === 'rain') {
       const mm = hrs('precipitation', j), sum = med(D, 'precipitation_sum', j), cm = med(D, 'snowfall_sum', j), sn = snowy(sum, cm);
@@ -182,25 +184,30 @@ addEventListener('scroll', () => $('mini').classList.toggle('on', !!shown && scr
 // The list of places
 let editing = false, sumRun = 0;
 const save = () => { store('places', places); store('me', me) };
+function brief(p) {
+  const m = cache[id(p)], s = sums[id(p)];
+  return (s && (!m || s.at > m.at) ? basics(s.multi) : null) ?? (m && basics(m.multi, m.best.hourly.is_day)) ?? (s && basics(s.multi));
+}
 function cards() {
   $('edit').textContent = editing ? 'Hotovo' : 'Upraviť'; $('edit').setAttribute('aria-pressed', editing);
   $('cards').innerHTML = all().map((p, i) => {
-    const m = cache[id(p)], s = sums[id(p)], b = (s && (!m || s.at > m.at) ? basics(s.multi) : null) ?? (m && basics(m.multi, m.best.hourly.is_day)) ?? (s && basics(s.multi)), n = i - (me ? 1 : 0);
+    const b = brief(p), n = i - (me ? 1 : 0);
     return `<div class="pl"><button class="go ${b ? theme(b.code, b.day) : 'dull'}" data-go="${i}"><span><b>${esc(p.name)}</b><small>${p.me ? 'Moja poloha' : b ? b.clock : ''}</small></span><span class="t">${b ? deg(b.temp) : '–'}</span><span class="e">${b ? text(b.code, b.day) : ''}</span><span class="e">${b ? `Max ${deg(b.hi)} Min ${deg(b.lo)}` : ''}</span></button>${editing ? (p.me ? '' : `<button class="x" data-up="${n}" aria-label="Posunúť ${esc(p.name)} vyššie" ${n ? '' : 'disabled'}>↑</button>`) + `<button class="x" data-del="${i}" aria-label="Odstrániť ${esc(p.name)}">×</button>` : ''}</div>`;
   }).join('') + (me ? '' : '<div class="pl"><button class="go dull" data-gps style="min-height:60px;align-items:center">Pridať moju polohu</button></div>');
 }
 async function openList() {
   $('list').hidden = false; $('page').inert = true; editing = false; $('lmsg').textContent = ''; cards();
+  try { await freshen(cards) } catch (e) { $('lmsg').textContent = why(e) }
+}
+async function freshen(done) {
   const my = ++sumRun, need = all().filter(p => Date.now() - Math.max(sums[id(p)]?.at ?? 0, cache[id(p)]?.at ?? 0) > 6e5);
   if (!need.length) return;
-  try {
-    const r = [].concat(await get(API + `latitude=${need.map(p => p.lat)}&longitude=${need.map(p => p.lon)}&forecast_days=2&models=${KEYS}&hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min`));
-    need.forEach((p, i) => { if (r[i]) sums[id(p)] = {at: Date.now(), multi: r[i]} });
-    const keep = new Set(all().map(id)); sums = Object.fromEntries(Object.entries(sums).filter(([k]) => keep.has(k))); store('sums', sums);
-    if (my === sumRun) cards();
-  } catch (e) { if (my === sumRun) $('lmsg').textContent = why(e) }
+  const r = [].concat(await get(API + `latitude=${need.map(p => p.lat)}&longitude=${need.map(p => p.lon)}&forecast_days=2&models=${KEYS}&hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min`));
+  need.forEach((p, i) => { if (r[i]) sums[id(p)] = {at: Date.now(), multi: r[i]} });
+  const keep = new Set(all().map(id)); sums = Object.fromEntries(Object.entries(sums).filter(([k]) => keep.has(k))); store('sums', sums);
+  if (my === sumRun) done();
 }
-function closeList() { $('list').hidden = true; $('page').inert = false; $('results').innerHTML = ''; $('q').value = ''; asked++ }
+function closeList() { $('list').hidden = true; $('page').inert = false; $('q').blur(); $('results').innerHTML = ''; $('q').value = ''; asked++ }
 $('openlist').onclick = openList;
 $('edit').onclick = () => { editing = !editing; cards(); if (!editing) dots() };
 $('cards').onclick = e => {
@@ -247,12 +254,6 @@ function locate(asking) {
   }, () => { if (asking) $('lmsg').textContent = 'Poloha nie je dostupná. Povoľ ju v nastaveniach alebo vyhľadaj obec.' }, {timeout: 10000, maximumAge: 300000});
 }
 
-$('openmap').onclick = () => {
-  const p = here();
-  $('frame').innerHTML = `<iframe title="Mapa zrážok Windy" src="https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=6&overlay=rain&product=ecmwf&level=surface&lat=${p.lat}&lon=${p.lon}&detailLat=${p.lat}&detailLon=${p.lon}&marker=true"></iframe>`;
-  $('map').hidden = false; $('page').inert = true; $('closemap').focus();
-};
-$('closemap').onclick = () => { $('map').hidden = true; $('page').inert = false; $('frame').innerHTML = '' };
 $('openmap').innerHTML = svg(line('M3 6.500l6-2.500 6 2.500 6-2.500v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20'), 23);
 $('openlist').innerHTML = svg(line('M9 6h11M9 12h11M9 18h11M4.500 6v.01M4.500 12v.01M4.500 18v.01'), 23);
 
