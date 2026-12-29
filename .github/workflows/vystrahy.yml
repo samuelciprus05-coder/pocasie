@@ -1,0 +1,21 @@
+name: Výstrahy
+on:
+  schedule: [{cron: '7,22,37,52 * * * *'}]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/**']
+permissions: {contents: write}
+concurrency: {group: vystrahy}
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir out && python3 .github/vystrahy.py out
+      # The data branch always holds a single commit, so the project does not grow
+      - run: |
+          cd out && git init -q -b data && git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Warnings"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data

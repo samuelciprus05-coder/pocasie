@@ -1,0 +1,55 @@
+// Official warnings from MeteoAlarm, copied four times an hour by .github/vystrahy.py into the data branch
+const Warn = (() => {
+  const BOX = {SK: [16.79, 47.7, 22.59, 49.63], CZ: [12.06, 48.52, 18.89, 51.09], AT: [9.5, 46.34, 17.19, 49.05], PL: [14.13, 49, 24.16, 55.05], HU: [16.09, 45.71, 22.92, 48.61], HR: [13.18, 42.15, 19.48, 46.59], IT: [6.6, 36.61, 18.55, 47.12], DE: [5.95, 47.25, 15.06, 55.1]};
+  const DATA = 'https://raw.githubusercontent.com/samuelciprus05-coder/pocasie/data/';
+  const LEVEL = {2: 'Žltá', 3: 'Oranžová', 4: 'Červená'}, TYPE = {1: 'vietor', 2: 'sneh a ľad', 3: 'búrky', 4: 'hmla', 5: 'vysoké teploty', 6: 'nízke teploty', 7: 'pobrežie', 8: 'lesné požiare', 9: 'lavíny', 10: 'dážď', 12: 'povodeň', 13: 'dážď a povodeň'};
+  const shapes = {}, fresh = {}, areas = {};
+  // How far the point is from a region in degrees, 0 when inside
+  function away(x, y, polys) {
+    let best = 9;
+    for (const rings of polys) {
+      let inside = false;
+      for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [a, b] = r[i], [c, d] = r[j];
+        if ((b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a) inside = !inside;
+        const l = (c - a) ** 2 + (d - b) ** 2, t = l ? clamp(((x - a) * (c - a) + (y - b) * (d - b)) / l, 0, 1) : 0;
+        best = Math.min(best, Math.hypot(x - a - t * (c - a), y - b - t * (d - b)));
+      }
+      if (inside) return 0;
+    }
+    return best;
+  }
+  const area = p => areas[id(p)] ??= (async () => {
+    let near = null;
+    for (const cc in BOX) {
+      const [w, s, e, n] = BOX[cc]; if (p.lon < w || p.lon > e || p.lat < s || p.lat > n) continue;
+      const g = await (shapes[cc] ??= get(`oblasti/${cc}.json`).catch(x => { delete shapes[cc]; throw x })), far = Object.entries(g).map(([k, v]) => [k, away(p.lon, p.lat, v)]);
+      const hit = far.filter(f => f[1] === 0).map(f => f[0]); if (hit.length) return {cc, codes: hit};
+      // Borders are simplified, so a point can fall into a narrow gap
+      for (const [k, f] of far) if (f < .02 && f < (near?.f ?? 9)) near = {cc, codes: [k], f};
+    }
+    return near;
+  })().catch(x => { delete areas[id(p)]; throw x });
+  // null: no source for this place; throws when the check failed or the copy is old
+  async function check(p) {
+    const a = await area(p); if (!a) return null;
+    if (!(Date.now() - fresh[a.cc]?.got < 3e5)) fresh[a.cc] = {got: Date.now(), d: get(DATA + a.cc + '.json').catch(x => { delete fresh[a.cc]; throw x })};
+    const d = await fresh[a.cc].d, now = Date.now() / 1000;
+    if (now - d.at > 3 * 3600) throw Error('old');
+    return {at: d.at, w: d.w.filter(x => x.do > now && x.kde.some(k => a.codes.includes(k))).sort((x, y) => y.l - x.l || x.od - y.od)};
+  }
+  const title = x => `${LEVEL[x.l] ?? 'Žltá'} výstraha: ${TYPE[x.t] ?? 'počasie'}`;
+  const when = s => new Date(s * 1000).toLocaleString('sk', {weekday: 'short', hour: 'numeric', minute: '2-digit'});
+  async function draw(p) {
+    const mine = () => id(here()) === id(p); $('warn').innerHTML = ''; $('wnote').textContent = 'Kontrolujem výstrahy…';
+    try {
+      const r = await check(p); if (!mine()) return;
+      if (!r) return $('wnote').innerHTML = 'Pre toto miesto appka výstrahy nemá. Pokrýva Slovensko, Česko, Rakúsko, Poľsko, Maďarsko, Chorvátsko, Taliansko a Nemecko.';
+      $('warn').innerHTML = r.w.map(x => `<details class="card w${x.l}"><summary>${svg(line('M12 4L2.500 20h19zM12 10v4.500M12 17.300v.01'), 24)}<span><b>${title(x)}</b><small>${x.od * 1000 > Date.now() ? `Od ${when(x.od)} do ${when(x.do)}` : `Platí teraz, do ${when(x.do)}`}</small></span></summary>${[x.h, x.x, x.r, x.kto].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</details>`).join('');
+      $('wnote').textContent = `${r.w.length ? 'Výstrahy' : 'Žiadne výstrahy pre túto oblasť,'} kontrolované ${new Date(r.at * 1000).toLocaleTimeString('sk', {hour: 'numeric', minute: '2-digit'})}.`;
+    } catch { if (mine()) $('wnote').textContent = 'Výstrahy sa teraz nepodarilo overiť. Pozri ich priamo na SHMÚ alebo MeteoAlarm.' }
+  }
+  // The strongest warning on every card of the list
+  const list = () => all().forEach(async p => { const x = (await check(p).catch(() => null))?.w[0], c = [...document.querySelectorAll('[data-w]')].find(e => e.dataset.w === id(p)); if (x && c) { c.className = 'w' + x.l; c.textContent = '⚠︎ ' + title(x) } });
+  return {draw, list};
+})();

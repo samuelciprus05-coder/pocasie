@@ -50,7 +50,7 @@ const why = e => e.status === 429 ? 'Zdroj počasia hlási vyčerpaný limit. Sk
 
 async function load(force) {
   const my = ++run, p = here(), old = cache[id(p)]; pick = null;
-  $('mine').hidden = !p.me; $('name').textContent = p.name; dots();
+  $('mine').hidden = !p.me; $('name').textContent = p.name; dots(); Warn.draw(p);
   if (!(old && draw(old))) { $('main').hidden = true; shown = null; for (const x of ['temp', 'cond', 'range', 'trust']) $(x).textContent = '' }
   $('msg').textContent = '';
   if (old && shown && !force && Date.now() - old.at < 6e5) return;
@@ -192,8 +192,9 @@ function cards() {
   $('edit').textContent = editing ? 'Hotovo' : 'Upraviť'; $('edit').setAttribute('aria-pressed', editing);
   $('cards').innerHTML = all().map((p, i) => {
     const b = brief(p), n = i - (me ? 1 : 0);
-    return `<div class="pl"><button class="go ${b ? theme(b.code, b.day) : 'dull'}" data-go="${i}"><span><b>${esc(p.name)}</b><small>${p.me ? 'Moja poloha' : b ? b.clock : ''}</small></span><span class="t">${b ? deg(b.temp) : '–'}</span><span class="e">${b ? text(b.code, b.day) : ''}</span><span class="e">${b ? `Max ${deg(b.hi)} Min ${deg(b.lo)}` : ''}</span></button>${editing ? (p.me ? '' : `<button class="x" data-up="${n}" aria-label="Posunúť ${esc(p.name)} vyššie" ${n ? '' : 'disabled'}>↑</button>`) + `<button class="x" data-del="${i}" aria-label="Odstrániť ${esc(p.name)}">×</button>` : ''}</div>`;
+    return `<div class="pl"><button class="go ${b ? theme(b.code, b.day) : 'dull'}" data-go="${i}"><span><b>${esc(p.name)}</b><small>${p.me ? 'Moja poloha' : b ? b.clock : ''}</small><small data-w="${id(p)}"></small></span><span class="t">${b ? deg(b.temp) : '–'}</span><span class="e">${b ? text(b.code, b.day) : ''}</span><span class="e">${b ? `Max ${deg(b.hi)} Min ${deg(b.lo)}` : ''}</span></button>${editing ? (p.me ? '' : `<button class="x" data-up="${n}" aria-label="Posunúť ${esc(p.name)} vyššie" ${n ? '' : 'disabled'}>↑</button>`) + `<button class="x" data-del="${i}" aria-label="Odstrániť ${esc(p.name)}">×</button>` : ''}</div>`;
   }).join('') + (me ? '' : '<div class="pl"><button class="go dull" data-gps style="min-height:60px;align-items:center">Pridať moju polohu</button></div>');
+  Warn.list();
 }
 async function openList() {
   $('list').hidden = false; $('page').inert = true; editing = false; $('lmsg').textContent = ''; cards();

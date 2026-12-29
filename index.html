@@ -9,13 +9,14 @@
 <meta name="theme-color" content="#141a33">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="ikona-180.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head><body>
 <div id="sky" aria-hidden="true"><canvas id="fx"></canvas></div>
 <div id="page">
   <div id="mini" aria-hidden="true"><b></b><span></span></div>
   <section id="hero"><p id="mine" hidden>Moja poloha</p><h1 id="name"></h1><p id="temp"></p><p id="cond"></p><p id="range"></p><p id="trust"></p></section>
   <p id="msg" role="status"></p>
+  <div id="warn"></div>
   <main id="main" hidden>
     <section class="card">
       <div class="top"><div><h2 id="ttl"></h2><p id="sub"></p></div>
@@ -25,8 +26,9 @@
     <section class="card"><div id="days"></div><p class="hint" id="dayhint"></p></section>
     <div id="tiles"></div>
     <section class="card"><h2>Čo hovoria modely na dnes</h2><table><thead><tr><th>Model</th><th>Min</th><th>Max</th><th>Zrážky</th></tr></thead><tbody id="models"></tbody></table></section>
-    <footer><p id="when"></p><p>Táto appka nemá výstrahy. Nájdeš ich na <a href="https://www.shmu.sk/sk/?page=987">SHMÚ</a> alebo <a href="https://meteoalarm.org/">MeteoAlarm</a>.</p><p>Dáta: <a href="https://open-meteo.com/">Open-Meteo</a>, CC BY 4.0. Radar: <a href="https://www.rainviewer.com/">RainViewer</a>. Predpoveď na mape: <a href="https://www.windy.com/">Windy</a>. Názov polohy: <a href="https://www.bigdatacloud.com/">BigDataCloud</a>.</p></footer>
+    <footer><p id="when"></p><p>Dáta: <a href="https://open-meteo.com/">Open-Meteo</a>, CC BY 4.0. Radar: <a href="https://www.rainviewer.com/">RainViewer</a>. Predpoveď na mape: <a href="https://www.windy.com/">Windy</a>. Názov polohy: <a href="https://www.bigdatacloud.com/">BigDataCloud</a>.</p></footer>
   </main>
+  <p id="wfoot"><span id="wnote"></span> Zdroj: <a href="https://meteoalarm.org/">MeteoAlarm</a> a národné ústavy, na Slovensku <a href="https://www.shmu.sk/sk/?page=987">SHMÚ</a>. Výstraha sa tu môže ukázať neskôr než u nich.</p>
   <nav id="dock"><button id="openmap" aria-label="Mapa zrážok"></button><div id="dots" aria-hidden="true"></div><button id="openlist" aria-label="Zoznam miest"></button></nav>
 </div>
 <section id="list" hidden aria-label="Zoznam miest">
@@ -40,6 +42,7 @@
   <div id="play"><button id="run" aria-label="Prehrať radar"></button><div><p id="rtime" role="status">Načítavam radar…</p><input id="seek" type="range" min="0" max="0" value="0" aria-label="Čas radaru"><p id="legend">Slabé<i></i>Silné</p></div></div>
 </section>
 <script src="sky.js?v=2"></script>
-<script src="app.js?v=3"></script>
-<script src="map.js?v=3"></script>
+<script src="warn.js?v=4"></script>
+<script src="app.js?v=4"></script>
+<script src="map.js?v=4"></script>
 </body></html>
