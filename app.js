@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 17;
+const VERSION = 18;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -56,12 +56,16 @@ async function get(url) {
 }
 const why = e => e.status === 429 ? 'Zdroj počasia hlási vyčerpaný limit. Skús to neskôr alebo cez mobilné dáta.' : 'Počasie sa nepodarilo načítať. Skontroluj internet a skús to znova.';
 
+// Saved weather counts as fresh for 10 minutes, but not when an older version saved it without what this one needs
+const fresh = d => !!d && Date.now() - d.at < 6e5 && KEYS.some(m => d.multi.hourly['apparent_temperature_' + m]) && KEYS.some(m => d.multi.hourly['precipitation_probability_' + m]);
+let tried = 0;
 async function load(force) {
   const my = ++run, p = here(), old = cache[id(p)]; pick = null;
   $('mine').hidden = !p.me; $('name').textContent = p.name; dots(); Warn.draw(p);
   if (!(old && draw(old))) { $('main').hidden = true; shown = null; for (const x of ['temp', 'cond', 'range', 'trust']) $(x).textContent = '' }
   $('msg').textContent = '';
-  if (old && shown && !force && Date.now() - old.at < 6e5) return;
+  if (shown && !force && fresh(old)) return;
+  tried = Date.now();
   if (!shown) $('msg').textContent = 'Načítavam počasie…';
   const base = API + `latitude=${p.lat}&longitude=${p.lon}&forecast_days=10`;
   try {
@@ -279,7 +283,9 @@ $('openmap').innerHTML = svg(line('M3 6.500l6-2.500 6 2.500 6-2.500v13.500l-6 2.
 $('openlist').innerHTML = svg(line('M9 6h11M9 12h11M9 18h11M4.500 6v.01M4.500 12v.01M4.500 18v.01'), 23);
 
 for (const k of ['data', 'place']) try { delete localStorage['pocasie-' + k] } catch {}
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (me) locate(); if (Date.now() - (cache[id(here())]?.at ?? 0) > 6e5) load() });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (me) locate(); if (!fresh(cache[id(here())])) load() });
+// An open app keeps up too, unless the user is looking at a chosen day, the list or the map. After a failure it waits 5 minutes.
+setInterval(() => { if (!document.hidden && Date.now() - tried > 3e5 && pick == null && $('list').hidden && $('map').hidden && !fresh(cache[id(here())])) load() }, 6e4);
 // Updates: the app only offers them, it never reloads by itself
 let offered = 0, later = 0, asking = null, toastTimer;
 function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 5000) }
