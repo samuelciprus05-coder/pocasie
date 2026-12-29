@@ -44,8 +44,9 @@ const Warn = (() => {
     const mine = () => id(here()) === id(p); $('warn').innerHTML = ''; $('wnote').textContent = 'Kontrolujem výstrahy…';
     try {
       const r = await check(p); if (!mine()) return;
-      if (!r) return $('wnote').innerHTML = 'Pre toto miesto appka výstrahy nemá. Pokrýva Slovensko, Česko, Rakúsko, Poľsko, Maďarsko, Chorvátsko, Taliansko a Nemecko.';
-      $('warn').innerHTML = r.w.map(x => `<details class="card w${x.l}"><summary>${svg(line('M12 4L2.500 20h19zM12 10v4.500M12 17.300v.01'), 24)}<span><b>${title(x)}</b><small>${x.od * 1000 > Date.now() ? `Od ${when(x.od)} do ${when(x.do)}` : `Platí teraz, do ${when(x.do)}`}</small></span></summary>${[x.h, x.x, x.r, x.kto].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</details>`).join('');
+      if (!r) return $('wnote').innerHTML = 'Pre túto krajinu výstrahy nemám.';
+      const cards = r.w.map(x => `<details class="card w${x.l}"><summary>${svg(line('M12 4L2.500 20h19zM12 10v4.500M12 17.300v.01'), 24)}<span><b>${title(x)}</b><small>${x.od * 1000 > Date.now() ? `Od ${when(x.od)} do ${when(x.do)}` : `Platí teraz, do ${when(x.do)}`}</small></span></summary>${x.h ? `<p>${esc(x.h)}</p>` : ''}<details class="full"><summary>Celý text</summary>${[x.x, x.r, x.kto].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</details></details>`);
+      $('warn').innerHTML = (cards[0] ?? '') + (cards.length > 1 ? `<details class="rest"><summary>Ďalšie výstrahy (${cards.length - 1})</summary>${cards.slice(1).join('')}</details>` : '');
       $('wnote').textContent = `${r.w.length ? 'Výstrahy' : 'Žiadne výstrahy pre túto oblasť,'} kontrolované ${new Date(r.at * 1000).toLocaleTimeString('sk', {hour: 'numeric', minute: '2-digit'})}.`;
     } catch { if (mine()) $('wnote').textContent = 'Výstrahy sa teraz nepodarilo overiť. Pozri ich priamo na SHMÚ alebo MeteoAlarm.' }
   }

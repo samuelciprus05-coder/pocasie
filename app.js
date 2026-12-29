@@ -107,18 +107,17 @@ function draw(d) {
   const wet = amount(med(D, 'precipitation_sum', t), med(D, 'snowfall_sum', t)), nx = D.time.findIndex((_, j) => j > t && med(D, 'precipitation_sum', j) >= .5);
   const vis = C.visibility == null ? null : C.visibility / 1000, feel = C.apparent_temperature, diff = feel == null ? 0 : feel - b.temp;
   const tile = (h, body, foot = '', w = '') => `<section class="tile ${w}"><h2>${h}</h2>${body}${foot && `<p>${foot}</p>`}</section>`, big = x => `<b>${x}</b>`;
-  $('tiles').innerHTML =
-    (aqi == null ? '' : tile('Kvalita ovzdušia', big(num(aqi)) + `<strong>${aqi <= 20 ? 'Dobrá' : aqi <= 40 ? 'Prijateľná' : aqi <= 60 ? 'Stredná' : aqi <= 80 ? 'Zlá' : aqi <= 100 ? 'Veľmi zlá' : 'Extrémne zlá'}</strong><div class="scale"><u style="left:${clamp(aqi, 1, 99)}%"></u></div>`, 'Európsky index, menej je lepšie.', 'w'))
-    + tile('Vietor', `<div class="split"><dl><div><dt>Vietor</dt><dd>${num(wind)} km/h</dd></div><div><dt>Nárazy</dt><dd>${num(gust)} km/h</dd></div><div><dt>Odkiaľ</dt><dd>${from == null ? '' : num(from) + '° '}${side}</dd></div></dl><div>${compass}</div></div>`, '', 'w')
+  $('tiles').innerHTML = tile('Vietor', `<div class="split"><dl><div><dt>Vietor</dt><dd>${num(wind)} km/h</dd></div><div><dt>Nárazy</dt><dd>${num(gust)} km/h</dd></div><div><dt>Odkiaľ</dt><dd>${from == null ? '' : num(from) + '° '}${side}</dd></div></dl><div>${compass}</div></div>`, '', 'w')
     + tile('Pocitovo', big(deg(feel)), diff < -2 ? 'Vietor alebo vlhkosť to robia chladnejším.' : diff > 2 ? 'Zdá sa teplejšie, než je.' : 'Podobne ako skutočná teplota.')
+    + tile('Zrážky dnes', big(wet[0]) + `<strong>${wet[1]}</strong>`, nx < 0 ? 'V ďalších dňoch sa zrážky nečakajú.' : `Ďalšie: ${dayName(D.time[nx], {weekday: 'long'})}, ${amount(med(D, 'precipitation_sum', nx), med(D, 'snowfall_sum', nx))[0]}.`);
+  $('tiles2').innerHTML = (aqi == null ? '' : tile('Kvalita ovzdušia', big(num(aqi)) + `<strong>${aqi <= 20 ? 'Dobrá' : aqi <= 40 ? 'Prijateľná' : aqi <= 60 ? 'Stredná' : aqi <= 80 ? 'Zlá' : aqi <= 100 ? 'Veľmi zlá' : 'Extrémne zlá'}</strong><div class="scale"><u style="left:${clamp(aqi, 1, 99)}%"></u></div>`, 'Európsky index, menej je lepšie.', 'w'))
     + tile('UV index', big(num(uv)) + `<strong>${uv == null ? '' : uv < 3 ? 'Nízky' : uv < 6 ? 'Stredný' : uv < 8 ? 'Vysoký' : 'Veľmi vysoký'}</strong><div class="scale"><u style="left:${clamp((uv ?? 0) * 9, 1, 99)}%"></u></div>`, 'Dnešné maximum.')
-    + tile('Zrážky dnes', big(wet[0]) + `<strong>${wet[1]}</strong>`, nx < 0 ? 'V ďalších dňoch sa zrážky nečakajú.' : `Ďalšie: ${dayName(D.time[nx], {weekday: 'long'})}, ${amount(med(D, 'precipitation_sum', nx), med(D, 'snowfall_sum', nx))[0]}.`)
     + tile('Viditeľnosť', big(vis == null ? '–' : num(vis, vis < 10 ? 1 : 0) + ' km'), vis == null ? '' : vis >= 20 ? 'Výborný výhľad.' : vis >= 5 ? 'Dobrý výhľad.' : vis >= 1 ? 'Zhoršený výhľad.' : 'Hmla, pozor na ceste.')
     + tile('Vlhkosť', big(num(C.relative_humidity_2m) + ' %'), `Rosný bod je teraz ${deg(C.dew_point_2m)}.`)
     + tile('Tlak', gauge) + tile('Slnko', big(BD.sunset[t].slice(11)) + '<strong>Západ</strong>', `Východ ${BD.sunrise[t].slice(11)}`) + moon(tile);
 
   $('models').innerHTML = KEYS.map(m => { const v = x => D[x + '_' + m]?.[t], r = v('precipitation_sum'); return `<tr><td>${MODELS[m]}</td><td>${deg(v('temperature_2m_min'))}</td><td>${deg(v('temperature_2m_max'))}</td><td>${num(r, 1)}${r == null ? '' : ' mm'}</td></tr>` }).join('');
-  $('when').textContent = 'Načítané ' + new Date(d.at).toLocaleString('sk', {day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit'});
+  $('when').textContent = 'Predpoveď načítaná ' + new Date(d.at).toLocaleString('sk', {hour: 'numeric', minute: '2-digit'}) + '.';
   return true;
 }
 // Snow in centimetres when it makes up most of the water (7 cm of snow is 10 mm), rain in millimetres
@@ -164,12 +163,13 @@ function forecast() {
     const s = hrs('wind_speed_10m', j), g = hrs('wind_gusts_10m', j), xy = a => a.map((v, n) => `${(n * 108 / 23).toFixed(1)} ${(30 - v / top * 28).toFixed(1)}`);
     return start('wi') + `<svg viewBox="0 0 108 32" width="108" height="32" aria-hidden="true"><path d="M${xy(g).join('L')}L${xy(s).reverse().join('L')}z" fill="#3ed6c64d"/><path d="M${xy(s).join('L')}" fill="none" stroke="#3ed6c6" stroke-width="2.500" stroke-linejoin="round"/></svg><span class="r">${num(Math.min(...s))} – ${num(Math.max(...g))} <span class="u">km/h</span></span></button>`;
   }).join('');
-  $('dayhint').textContent = 'Ťukni na deň a hore uvidíš jeho hodiny. ' + {temp: 'Farebná bodka ukazuje zhodu modelov: zelená dobrá, žltá stredná, červená slabá, prázdna málo modelov.', rain: 'Stĺpce sú po dvoch hodinách.', wind: 'Čiara je vietor, plocha nad ňou nárazy.'}[tab];
+  $('dayhint').textContent = 'Ťukni na deň pre jeho hodiny. ' + {temp: 'Bodka vpravo: zelená istá predpoveď, žltá menej, červená neistá.', rain: 'Stĺpce sú po dvoch hodinách.', wind: 'Čiara je vietor, plocha nárazy.'}[tab];
 }
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; forecast(); $('tabs').querySelector(`[data-tab=${tab}]`).focus({preventScroll: true}) } };
 $('days').onclick = e => { const b = e.target.closest('.d'); if (!b) return; const j = +b.dataset.day; pick = pick === j ? null : j; forecast(); $('hours').scrollLeft = 0; if (pick != null && $('hours').getBoundingClientRect().top < 70) $('hero').nextElementSibling.scrollIntoView({behavior: 'smooth'}) };
 
-function dots() { $('dots').innerHTML = all().map((p, i) => `<i class="${p.me ? 'me' : ''} ${i === at ? 'on' : ''}"></i>`).join('') }
+function dots() {
+  $('dots').hidden = all().length < 2; $('dots').innerHTML = all().map((p, i) => `<i class="${p.me ? 'me' : ''} ${i === at ? 'on' : ''}"></i>`).join('') }
 function go(n) {
   if (n < 0 || n >= all().length || n === at) return;
   $('page').className = ''; void $('page').offsetWidth; $('page').className = n > at ? 'l' : 'r';
