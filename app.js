@@ -1,3 +1,5 @@
+// Raise by 1 with every release: the app compares this line with the one on the internet
+const VERSION = 7;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -260,6 +262,60 @@ $('openlist').innerHTML = svg(line('M9 6h11M9 12h11M9 18h11M4.500 6v.01M4.500 12
 
 for (const k of ['data', 'place']) try { delete localStorage['pocasie-' + k] } catch {}
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (me) locate(); if (Date.now() - (cache[id(here())]?.at ?? 0) > 6e5) load() });
+// Updates: the app only offers them, it never reloads by itself
+let offered = 0, later = 0, asking = null, toastTimer;
+function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 5000) }
+const online = async () => +(await (await fetch('app.js?check' + Date.now(), {cache: 'no-store', signal: AbortSignal.timeout(10000)})).text()).match(/VERSION = (\d+)/)[1];
+const pause = ms => new Promise(r => setTimeout(r, ms));
+// Several events come at once when the app opens, so they share one check. A failed one is tried twice more.
+const check = () => asking ??= (async () => {
+  try {
+    for (let n = 0; ; n++) try {
+      const v = await online();
+      if (v > VERSION && v !== later) { offered = v; $('newver').textContent = `Je tu nová verzia ${v}`; $('update').hidden = false }
+      return v;
+    } catch (e) { if (n === 2) throw e; await pause(4000) }
+  } finally { asking = null }
+})();
+const quiet = () => { if (!document.hidden) check().catch(() => {}) };
+document.addEventListener('visibilitychange', quiet);
+for (const e of ['pageshow', 'focus', 'online']) addEventListener(e, quiet);
+setInterval(quiet, 3e5);
+$('uplater').onclick = () => { later = offered; $('update').hidden = true };
+$('ver').textContent = 'Verzia ' + VERSION;
+$('ver').onclick = async () => {
+  later = 0; toast('Kontrolujem aktualizáciu…');
+  try { const v = await check(); if (v > VERSION) $('toast').hidden = true; else toast(`Máš najnovšiu verziu ${VERSION}.`) } catch { toast('Aktualizáciu sa nepodarilo skontrolovať. Skús to neskôr.') }
+};
+$('upnow').onclick = async () => {
+  $('upnow').disabled = true; $('newver').textContent = 'Sťahujem novú verziu…';
+  try {
+    // GitHub publishes files one by one: go on only when all of them come from the new release
+    const files = ['./', ...[...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(e => e.src || e.href)].filter(f => !f.includes('leaflet'));
+    const born = await Promise.all(files.map(async f => { const r = await fetch(f, {cache: 'reload', signal: AbortSignal.timeout(15000)}); if (!r.ok) throw Error(r.status); return Date.parse(r.headers.get('last-modified')) || 0 }));
+    if (Math.max(...born) - Math.min(...born) > 6e4) throw Error('mixed');
+  } catch {
+    $('upnow').disabled = false; $('newver').textContent = `Je tu nová verzia ${offered}`;
+    return toast('Nová verzia ešte nie je celá stiahnutá. Skús to o chvíľu.');
+  }
+  store('back', {t: Date.now(), from: VERSION, id: id(here()), me: !!here().me, y: scrollY, tab, pick, more: $('more').open, view: !$('list').hidden ? 'list' : !$('map').hidden ? 'map' : '', q: $('q').value});
+  location.reload();
+};
+
+// After an update come back to the same place; user data stays in localStorage untouched
+const back = store('back'); try { delete localStorage['pocasie-back'] } catch {}
+const returning = back && Date.now() - back.t < 12e4;
+if (returning) { at = Math.max(0, all().findIndex(p => id(p) === back.id && !!p.me === back.me)); tab = back.tab }
 load(); if (me) locate();
-// The number comes from this file's own address in index.html, so it always names the version that is running
-$('ver').textContent = 'Verzia ' + new URL(document.currentScript.src).searchParams.get('v');
+addEventListener('load', () => {
+  if (returning) {
+    $('more').open = back.more;
+    if (shown && back.pick != null) { pick = back.pick; forecast() }
+    scrollTo(0, back.y);
+    if (back.view === 'map') $('openmap').click();
+    if (back.view === 'list') { openList(); if (back.q) { $('q').value = back.q; search() } }
+    if (back.from < VERSION) toast(`Aplikácia sa aktualizovala na verziu ${VERSION}`);
+  }
+  quiet();
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

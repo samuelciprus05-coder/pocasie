@@ -9,9 +9,10 @@
 <meta name="theme-color" content="#141a33">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="ikona-180.png">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css">
 </head><body>
 <div id="sky" aria-hidden="true"><canvas id="fx"></canvas></div>
+<div id="update" role="status" hidden><span id="newver"></span><button id="upnow">Aktualizovať</button><button id="uplater">Neskôr</button></div>
 <div id="page">
   <div id="mini" aria-hidden="true"><b></b><span></span></div>
   <section id="hero"><p id="mine" hidden>Moja poloha</p><h1 id="name"></h1><p id="temp"></p><p id="cond"></p><p id="range"></p><p id="trust"></p></section>
@@ -31,9 +32,10 @@
       <p class="foot">Výstrahy zbiera MeteoAlarm od národných ústavov, na Slovensku od <a href="https://www.shmu.sk/sk/?page=987">SHMÚ</a>. Tu sa môžu ukázať neskôr. Radar: <a href="https://www.rainviewer.com/">RainViewer</a>. Predpoveď na mape: <a href="https://www.windy.com/">Windy</a>. Názov polohy: <a href="https://www.bigdatacloud.com/">BigDataCloud</a>.</p>
     </details>
   </main>
-  <p class="foot"><span id="wnote"></span> <span id="when"></span><br>Zdroj: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), <a href="https://meteoalarm.org/">MeteoAlarm</a><br><span id="ver"></span></p>
+  <p class="foot"><span id="wnote"></span> <span id="when"></span><br>Zdroj: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), <a href="https://meteoalarm.org/">MeteoAlarm</a><br><button id="ver" title="Skontrolovať aktualizáciu"></button></p>
   <nav id="dock"><button id="openmap" aria-label="Mapa zrážok"></button><div id="dots" aria-hidden="true"></div><button id="openlist" aria-label="Zoznam miest"></button></nav>
 </div>
+<p id="toast" role="status" hidden></p>
 <section id="list" hidden aria-label="Zoznam miest">
   <div class="top"><h1>Počasie</h1><button id="edit" aria-pressed="false">Upraviť</button></div>
   <form id="search" role="search"><input id="q" type="search" placeholder="Hľadať obec" aria-label="Hľadať obec" autocomplete="off"></form>
@@ -44,8 +46,9 @@
   <div id="maptop"><button id="closemap" aria-label="Zavrieť mapu">×</button><div id="kinds" role="group" aria-label="Druh mapy"><button data-kind="radar" aria-pressed="true">Radar</button><button data-kind="windy" aria-pressed="false">Predpoveď</button></div><button id="center" aria-label="Späť na moje miesto"></button></div>
   <div id="play"><button id="run" aria-label="Prehrať radar"></button><div><p id="rtime" role="status">Načítavam radar…</p><input id="seek" type="range" min="0" max="0" value="0" aria-label="Čas radaru"><p id="legend">Slabé<i></i>Silné</p></div></div>
 </section>
-<script src="sky.js?v=6"></script>
-<script src="warn.js?v=6"></script>
-<script src="app.js?v=6"></script>
-<script src="map.js?v=6"></script>
+<script src="sky.js"></script>
+<script src="warn.js"></script>
+<script src="app.js"></script>
+<script src="map.js"></script>
+
 </body></html>
