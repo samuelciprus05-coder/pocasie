@@ -1,5 +1,5 @@
 // Internet first, so updates arrive at once. The saved copy serves only without internet.
-const C = 'pocasie', F = ['./', 'style.css', 'sky.js', 'warn.js', 'app.js', 'map.js', 'manifest.json', 'ikona-180.png', 'leaflet/leaflet.js', 'leaflet/leaflet.css'];
+const C = 'pocasie', F = ['./', 'style.css', 'sky.js', 'warn.js', 'app.js', 'map.js', 'mapa.json', 'manifest.json', 'ikona-180.png', 'leaflet/leaflet.js', 'leaflet/leaflet.css'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F.map(f => new Request(f, {cache: 'no-cache'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {

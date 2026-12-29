@@ -35,6 +35,33 @@ const Radar = (() => {
       m.on('click', () => { close(); at = i; scrollTo(0, 0); load() }).addTo(pins);
     });
   }
+  // Two backgrounds: a plain one drawn here (borders and towns) and the detailed OpenStreetMap
+  let plain, labels, data, osm;
+  function names() {
+    if (!labels) return;
+    labels.clearLayers(); if (!map.hasLayer(plain)) return;
+    const z = map.getZoom(), box = map.getBounds().pad(.05), taken = [], size = map.getSize();
+    const room = (x, y, w, h) => { if (taken.some(t => Math.abs(t[0] - x) < (t[2] + w) / 2 && Math.abs(t[1] - y) < (t[3] + h) / 2)) return false; taken.push([x, y, w, h]); return true };
+    for (const p of all()) { const c = map.latLngToContainerPoint([p.lat, p.lon]); taken.push([c.x, c.y + 8, Math.max(50, p.name.length * 7), 66]) }
+    const put = (n, la, lo, cls, w) => {
+      if (!box.contains([la, lo])) return;
+      const c = map.latLngToContainerPoint([la, lo]); if (room(c.x, c.y, w, cls ? 20 : 30)) L.marker([la, lo], {pane: 'names', interactive: false, keyboard: false, icon: L.divIcon({className: '', iconSize: [0, 0], html: `<div class="town ${cls}">${esc(n)}</div>`})}).addTo(labels);
+    };
+    if (z <= 7) for (const [n, la, lo, area] of data.names) if (area * 4 ** z > 9000) put(n, la, lo, 'land', n.length * 11);
+    const least = {3: 2500, 4: 1500, 5: 400, 6: 100, 7: 40, 8: 15}[z] ?? 0, many = Math.min(60, size.x * size.y / 9000);
+    for (const [n, la, lo, k] of data.cities) { if (k < least || taken.length > many) break; put(n, la, lo, '', Math.max(34, n.length * 7.5)) }
+  }
+  async function background() {
+    const detail = store('map') === 'detail'; $('look').setAttribute('aria-pressed', detail);
+    if (!detail && !plain) try {
+      data = await get('mapa.json'); data.cities.sort((a, b) => b[3] - a[3]);
+      for (const [n, z] of [['ground', 150], ['names', 450]]) { map.createPane(n).style.zIndex = z; map.getPane(n).style.pointerEvents = 'none' }
+      plain = L.polygon(data.land.flat(), {pane: 'ground', renderer: L.canvas({pane: 'ground', padding: .4}), interactive: false, color: '#8a8f9c', weight: 1, fillColor: '#43474f', fillOpacity: 1, smoothFactor: .6, attribution: 'Mapa: Natural Earth, <a href="https://www.geonames.org/">GeoNames</a>'});
+      labels = L.layerGroup().addTo(map); map.on('moveend', names);
+    } catch { return osm.addTo(map) }
+    if (detail) { plain?.remove(); osm.addTo(map) } else { osm.remove(); plain.addTo(map) }
+    names();
+  }
   const home = () => map.setView([here().lat, here().lon], 6);
   async function open() {
     $('map').hidden = false; $('page').inert = true; $('closemap').focus(); kind('radar');
@@ -45,8 +72,8 @@ const Radar = (() => {
     if (!map) {
       map = L.map('radar', {zoomControl: false, minZoom: 3, maxZoom: 10, worldCopyJump: true});
       map.attributionControl.setPrefix('').setPosition('bottomright');
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {className: 'base', maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
-      pins = L.layerGroup().addTo(map); home();
+      osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {className: 'base', maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+      pins = L.layerGroup().addTo(map); home(); background();
       // Only the time on screen follows the finger, the others would cost pictures
       map.on('movestart zoomstart', () => { if (timer) stop(); trim() });
     }
@@ -56,7 +83,7 @@ const Radar = (() => {
   function kind(k) {
     const w = k === 'windy', p = here(); stop();
     for (const b of $('kinds').children) b.setAttribute('aria-pressed', b.dataset.kind === k);
-    $('frame').hidden = !w; $('radar').hidden = $('play').hidden = w; $('center').style.visibility = w ? 'hidden' : '';
+    $('frame').hidden = !w; $('radar').hidden = $('play').hidden = w; $('look').style.visibility = $('center').style.visibility = w ? 'hidden' : '';
     $('frame').innerHTML = w ? `<iframe title="Predpoveď zrážok, Windy" src="https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=6&overlay=rain&product=ecmwf&level=surface&lat=${p.lat}&lon=${p.lon}"></iframe>` : '';
   }
   function close() { stop(); if (map) trim(); $('map').hidden = true; $('page').inert = false; $('frame').innerHTML = '' }
@@ -64,5 +91,7 @@ const Radar = (() => {
   $('kinds').onclick = e => { const k = e.target.dataset.kind; if (k) kind(k) };
   $('seek').disabled = $('run').disabled = true; $('seek').oninput = e => { stop(); show(+e.target.value) };
   $('run').onclick = () => { if (timer) return stop(); $('run').innerHTML = STOP; $('run').setAttribute('aria-label', 'Zastaviť radar'); if (now === frames.length - 1) show(0); step() };
+  $('look').onclick = () => { store('map', store('map') === 'detail' ? 'plain' : 'detail'); if (map) background() };
+  $('look').innerHTML = svg(line('M12 4l9 5-9 5-9-5zM4 13.500l8 4.500 8-4.500'), 23);
   $('center').innerHTML = svg(line('M20 4L4 11l7 2 2 7z'), 22); stop();
 })();
