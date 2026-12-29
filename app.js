@@ -261,3 +261,5 @@ $('openlist').innerHTML = svg(line('M9 6h11M9 12h11M9 18h11M4.500 6v.01M4.500 12
 for (const k of ['data', 'place']) try { delete localStorage['pocasie-' + k] } catch {}
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (me) locate(); if (Date.now() - (cache[id(here())]?.at ?? 0) > 6e5) load() });
 load(); if (me) locate();
+// The number comes from this file's own address in index.html, so it always names the version that is running
+$('ver').textContent = 'Verzia ' + new URL(document.currentScript.src).searchParams.get('v');
