@@ -1,111 +1,217 @@
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
-const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS);
+const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`);
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage['pocasie-' + k] ?? 'null'); localStorage['pocasie-' + k] = JSON.stringify(v) } catch { return null } };
 const median = a => { a = a.filter(x => x != null).sort((x, y) => x - y); const m = a.length >> 1; return a.length ? a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 : null };
 // A code is a category, so take a real one rather than an average
 const middle = a => { a = a.filter(x => x != null).sort((x, y) => x - y); return a.length ? a[(a.length - 1) >> 1] : null };
-const vals = (o, k, i) => KEYS.map(m => o[k + '_' + m]?.[i] ?? null);
-const deg = x => x == null ? '–' : (Math.round(x) || 0) + '°';
+const vals = (o, k, i) => KEYS.map(m => o[k + '_' + m]?.[i] ?? null), med = (o, k, i) => median(vals(o, k, i));
+const deg = x => x == null ? '–' : (Math.round(x) || 0) + '°', clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const num = (x, d = 0) => x == null ? '–' : x.toLocaleString('sk', {maximumFractionDigits: d});
+const dayName = (d, o = {weekday: 'short', day: 'numeric'}) => new Date(d + 'T12:00Z').toLocaleDateString('sk', {...o, timeZone: 'UTC'});
 
 const kind = c => c == null ? 'cloud' : c <= 1 ? 'clear' : c <= 48 ? 'cloud' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : 'rain';
 const text = (c, day = 1) => c == null ? '' : c === 0 ? (day ? 'Slnečno' : 'Jasno') : c === 1 ? 'Prevažne jasno' : c === 2 ? 'Polooblačno' : c === 3 ? 'Zamračené' : c <= 48 ? 'Hmla' : c <= 55 ? 'Mrholenie' : c <= 57 ? 'Mrznúce mrholenie' : c <= 65 ? 'Dážď' : c <= 67 ? 'Mrznúci dážď' : c <= 77 ? 'Sneženie' : c <= 82 ? 'Prehánky' : c <= 86 ? 'Snehové prehánky' : 'Búrka';
-function icon(c, day = 1) {
-  const sun = day ? '<circle cx="12" cy="12" r="5.5" fill="#ffd166"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M5 19l1.7-1.7M17.3 6.7L19 5" stroke="#ffd166" stroke-width="1.8" stroke-linecap="round"/>' : '<path d="M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5z" fill="#e6ebff"/>';
-  const cloud = y => `<path transform="translate(0 ${y})" d="M7 18a4 4 0 0 1-.3-8A5.5 5.5 0 0 1 17.300 9.500 4.300 4.300 0 0 1 17 18z" fill="#eef3f8"/>`;
-  const lines = (col, d) => `<path d="${d}" stroke="${col}" stroke-width="1.9" stroke-linecap="round" fill="none"/>`;
+const line = (d, c = 'currentColor', w = 1.8) => `<path d="${d}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+const svg = (b, n = 24, l) => `<svg viewBox="0 0 24 24" width="${n}" height="${n}" ${l ? `role="img" aria-label="${l}"` : 'aria-hidden="true"'}>${b}</svg>`;
+const FLAKE = line('M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500L12 7l2.500-2.500M9.500 19.500L12 17l2.500 2.500'), DROP = '<path d="M12 3c3.500 4.500 6 7.500 6 11a6 6 0 0 1-12 0c0-3.500 2.500-6.500 6-11z" fill="currentColor"/>', WIND = line('M3 9h11a2.700 2.700 0 1 0-2.600-3.500M3 13h15.500a2.700 2.700 0 1 1-2.600 3.500M3 17h8a2.300 2.300 0 1 1-2.200 3');
+const cloud = y => `<path transform="translate(0 ${y})" d="M7 18a4 4 0 0 1-.3-8A5.500 5.500 0 0 1 17.300 9.500 4.300 4.300 0 0 1 17 18z" fill="#fff"/>`;
+function icon(c, day = 1, n = 28) {
+  const sun = day ? '<circle cx="12" cy="12" r="5" fill="#ffd60a"/>' + line('M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400', '#ffd60a') : '<path d="M19 14.500A8 8 0 0 1 9.500 5a8 8 0 1 0 9.500 9.500z" fill="#fff"/>';
   const k = kind(c);
-  const body = k === 'clear' ? sun : c === 2 ? `<g transform="translate(6 -2) scale(.75)">${sun}</g>${cloud(2)}` : c >= 45 && c <= 48 ? cloud(-4) + lines('#eef3f8', 'M5 17.500h14M7 21h10') : k === 'cloud' ? cloud(0)
-    : cloud(-4) + (k === 'snow' ? lines('#fff', 'M8 18v.01M12 18v.01M16 18v.01M10 21.500v.01M14 21.500v.01') : c >= 95 ? lines('#ffd166', 'M12.500 15.500l-2 3.500h3l-2 3.500') : lines('#8fd0ff', 'M8.500 17l-1 4M12.500 17l-1 4M16.500 17l-1 4'));
-  return `<svg viewBox="0 0 24 24" width="28" height="28" role="img" aria-label="${text(c, day)}">${body}</svg>`;
+  return svg(k === 'clear' ? sun : c === 2 ? `<g transform="translate(7 -2) scale(.72)">${sun}</g>${cloud(2)}` : c >= 45 && c <= 48 ? cloud(-4) + line('M5 17.500h14M7 21h10', '#fff') : k === 'cloud' ? cloud(0)
+    : cloud(-4) + (k === 'snow' ? line('M8 18v.01M12 18v.01M16 18v.01M10 21.500v.01M14 21.500v.01', '#fff', 2.2) : c >= 95 ? line('M12.500 15.500l-2 3.500h3l-2 3.500', '#ffd60a') : line('M8.500 17l-1 4M12.500 17l-1 4M16.500 17l-1 4', '#6fd0ff')), n, text(c, day));
 }
-function agree(a, few = 3) {
+function agree(a) {
   a = a.filter(x => x != null);
-  if (a.length < few) return ['', 'Málo modelov na porovnanie'];
+  if (a.length < 3) return ['', 'Málo modelov na porovnanie'];
   const s = Math.max(...a) - Math.min(...a);
   return s <= 2.5 ? ['good', 'Modely sa zhodujú'] : s <= 5 ? ['mid', 'Modely sa trochu líšia'] : ['bad', 'Modely sa výrazne líšia'];
 }
+const STOPS = [[-15, 90, 110, 255], [-5, 50, 145, 255], [3, 90, 200, 250], [11, 110, 215, 150], [18, 205, 215, 70], [26, 255, 170, 50], [34, 255, 85, 65]];
+function tint(t) {
+  t = clamp(t, -15, 34); const i = clamp(STOPS.findIndex(s => s[0] >= t), 1, 6), [a, b] = [STOPS[i - 1], STOPS[i]], f = (t - a[0]) / (b[0] - a[0]);
+  return `rgb(${[1, 2, 3].map(k => Math.round(a[k] + (b[k] - a[k]) * f))})`;
+}
 
-let place = store('place') ?? {name: 'Bratislava', lat: 48.1486, lon: 17.1077}, places = store('places') ?? [], run = 0, loaded = 0;
-const same = (a, b) => a.lat === b.lat && a.lon === b.lon;
+const BA = {name: 'Bratislava', lat: 48.1486, lon: 17.1077}, id = p => p.lat + ',' + p.lon;
+let me = store('me'), places = store('places') ?? [];
+if (!places.length && !me) places = [BA];
+let at = 0, tab = 'temp', pick = null, run = 0, shown = null, cache = store('cache') ?? {}, sums = store('sums') ?? {};
+const all = () => [...(me ? [{...me, me: true}] : []), ...places], here = () => all()[at] ?? all()[0];
 
 async function get(url) {
   const r = await fetch(url, {signal: AbortSignal.timeout(15000)});
-  if (!r.ok) throw Error('HTTP ' + r.status);
+  if (!r.ok) throw Object.assign(Error('HTTP ' + r.status), {status: r.status});
   return r.json();
 }
-async function load() {
-  const my = ++run, p = place, base = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=10&wind_speed_unit=kmh`;
-  const old = store('data');
-  if (old && same(old.place, p)) draw(old); else $('main').hidden = true;
-  $('msg').hidden = false; $('msg').textContent = 'Načítavam počasie…';
-  drawPlaces();
+const why = e => e.status === 429 ? 'Zdroj počasia hlási vyčerpaný limit. Skús to neskôr alebo cez mobilné dáta.' : 'Počasie sa nepodarilo načítať. Skontroluj internet a skús to znova.';
+
+async function load(force) {
+  const my = ++run, p = here(), old = cache[id(p)]; pick = null;
+  $('mine').hidden = !p.me; $('name').textContent = p.name; dots();
+  if (!(old && draw(old))) { $('main').hidden = true; shown = null; for (const x of ['temp', 'cond', 'range', 'trust']) $(x).textContent = '' }
+  $('msg').textContent = '';
+  if (old && shown && !force && Date.now() - old.at < 6e5) return;
+  if (!shown) $('msg').textContent = 'Načítavam počasie…';
+  const base = API + `latitude=${p.lat}&longitude=${p.lon}&forecast_days=10`;
   try {
-    const [multi, best] = await Promise.all([
-      get(base + `&models=${KEYS}&hourly=temperature_2m,weather_code,precipitation&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum`),
-      get(base + '&current=apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl&hourly=precipitation_probability,is_day&daily=sunrise,sunset,uv_index_max,precipitation_probability_max')]);
-    if (my !== run) return;
-    const d = {place: p, at: Date.now(), multi, best};
-    draw(d); store('data', d); loaded = Date.now(); $('msg').hidden = true;
+    const [multi, best, air] = await Promise.all([
+      get(base + `&models=${KEYS}&hourly=temperature_2m,weather_code,precipitation,snowfall,wind_speed_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,snowfall_sum`),
+      get(base + '&current=apparent_temperature,relative_humidity_2m,dew_point_2m,visibility,wind_direction_10m,pressure_msl&hourly=precipitation_probability,is_day,pressure_msl&daily=sunrise,sunset,uv_index_max,precipitation_probability_max'),
+      get(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi`).catch(() => null)]);
+    // The chess app shares this storage, so keep only the latest places
+    cache[id(p)] = {at: Date.now(), multi, best, air: air?.current?.european_aqi ?? null};
+    cache = Object.fromEntries(Object.entries(cache).sort((a, b) => b[1].at - a[1].at).slice(0, 6)); store('cache', cache);
+    if (my === run) { $('msg').textContent = draw(cache[id(p)]) ? '' : 'Zdroj poslal neúplné dáta. Skús to neskôr.' }
   } catch (e) {
-    if (my !== run) return;
-    $('msg').textContent = $('main').hidden ? 'Počasie sa nepodarilo načítať. Skontroluj internet a skús to znova.' : 'Nové dáta sa nepodarilo načítať, vidíš posledné uložené.';
+    if (my === run) $('msg').textContent = shown ? 'Nové dáta sa nepodarilo načítať, vidíš posledné uložené.' : why(e);
   }
 }
 
-function draw({place: p, at, multi: {hourly: H, daily: D, utc_offset_seconds: off}, best: {current: C, hourly: BH, daily: BD}}) {
+// What both the main page and the list show, so their numbers always match
+function basics({hourly: H, daily: D, utc_offset_seconds: off}, day) {
   // Times from the server are local to the place, so build "now" the same way
   const local = new Date(Date.now() + off * 1000), now = local.toISOString();
   const i = H.time.indexOf(now.slice(0, 13) + ':00'), t = D.time.indexOf(now.slice(0, 10));
-  if (i < 0 || t < 0) return;
-  const f = local.getUTCMinutes() / 60, temps = vals(H, 'temperature_2m', i).map((x, k) => { const y = vals(H, 'temperature_2m', i + 1)[k]; return x == null ? null : y == null ? x : x + (y - x) * f });
-  const code = middle(vals(H, 'weather_code', i)), day = BH.is_day[i], temp = median(temps);
-  document.body.className = day ? kind(code) : 'night';
-  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--a').trim();
-  $('name').textContent = p.name; $('temp').textContent = deg(temp); $('cond').textContent = text(code, day);
-  const hi = j => median(vals(D, 'temperature_2m_max', j)), lo = j => median(vals(D, 'temperature_2m_min', j));
-  $('range').textContent = `Najviac ${deg(hi(t))}, najmenej ${deg(lo(t))}`;
-  const known = temps.filter(x => x != null);
-  $('trust').textContent = known.length ? `${agree(temps)[1]}: ${deg(Math.min(...known))} až ${deg(Math.max(...known))}` : '';
+  if (i < 0 || t < 0) return null;
+  const f = local.getUTCMinutes() / 60, next = vals(H, 'temperature_2m', i + 1);
+  const temps = vals(H, 'temperature_2m', i).map((x, k) => x == null || next[k] == null ? x : x + (next[k] - x) * f), temp = median(temps);
+  if (temp == null) return null;
+  return {i, t, f, temps, temp, clock: now.slice(11, 16), code: middle(vals(H, 'weather_code', i)), day: day ? day[i] : middle(vals(H, 'is_day', i)) ?? 1, hi: med(D, 'temperature_2m_max', t), lo: med(D, 'temperature_2m_min', t)};
+}
+const theme = (c, day) => day ? kind(c) : c <= 2 ? 'night' : 'dull';
 
-  const chance = x => x >= 10 ? Math.round(x) + ' %' : '';
-  $('hours').innerHTML = H.time.slice(i, i + 24).map((h, k) => `<div class="h">${k ? +h.slice(11, 13) + ':00' : 'Teraz'}${icon(middle(vals(H, 'weather_code', i + k)), BH.is_day[i + k])}<span class="p">${chance(BH.precipitation_probability[i + k])}</span>${deg(k ? median(vals(H, 'temperature_2m', i + k)) : temp)}</div>`).join('');
-
-  const js = D.time.map((_, j) => j).filter(j => j >= t && hi(j) != null && lo(j) != null), min = Math.min(...js.map(lo)), span = Math.max(...js.map(hi)) - min || 1;
-  $('days').innerHTML = js.map(j => {
-    const [cls, label] = agree(vals(D, 'temperature_2m_max', j)), n = new Date(D.time[j] + 'T12:00Z').toLocaleDateString('sk', {weekday: 'short', day: 'numeric', timeZone: 'UTC'});
-    return `<div class="d"><span>${j === t ? 'Dnes' : n}</span>${icon(middle(vals(D, 'weather_code', j)))}<span class="p">${chance(BD.precipitation_probability_max[j])}</span><span class="r">${deg(lo(j))}</span><span class="bar"><i style="left:${(lo(j) - min) / span * 100}%;right:${100 - (hi(j) - min) / span * 100}%"></i></span><span class="r">${deg(hi(j))}</span><span class="dot ${cls}" role="img" aria-label="${label}"></span></div>`;
-  }).join('');
-
-  $('models').innerHTML = KEYS.map(m => { const v = k => D[k + '_' + m]?.[t]; const r = v('precipitation_sum'); return `<tr><td>${MODELS[m]}</td><td>${deg(v('temperature_2m_min'))}</td><td>${deg(v('temperature_2m_max'))}</td><td>${num(r, 1)}${r == null ? '' : ' mm'}</td></tr>` }).join('');
-
-  const dir = ['severný', 'severovýchodný', 'východný', 'juhovýchodný', 'južný', 'juhozápadný', 'západný', 'severozápadný'][Math.round(C.wind_direction_10m / 45) % 8], uv = BD.uv_index_max[t];
-  $('tiles').innerHTML = [
-    ['Pocitová teplota', deg(C.apparent_temperature), ''],
-    ['Vietor', num(C.wind_speed_10m) + ' km/h', `${dir}, nárazy ${num(C.wind_gusts_10m)} km/h`],
-    ['Zrážky dnes', num(median(vals(D, 'precipitation_sum', t)), 1) + ' mm', 'stredná hodnota modelov'],
-    ['Vlhkosť', num(C.relative_humidity_2m) + ' %', ''],
-    ['UV index', num(uv), uv == null ? '' : uv < 3 ? 'nízky' : uv < 6 ? 'stredný, zíde sa krém' : 'vysoký, chráň sa'],
-    ['Tlak', num(C.pressure_msl) + ' hPa', ''],
-    ['Východ slnka', BD.sunrise[t].slice(11), ''], ['Západ slnka', BD.sunset[t].slice(11), '']
-  ].map(([a, b, c]) => `<section class="tile"><h2>${a}</h2><b>${b}</b><p>${c}</p></section>`).join('');
-  $('when').textContent = 'Načítané ' + new Date(at).toLocaleString('sk', {day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit'});
+function draw(d) {
+  const {multi: {hourly: H, daily: D}, best: {current: C, hourly: BH, daily: BD}} = d, b = basics(d.multi, BH.is_day);
+  if (!b) return false;
+  shown = {d, b};
+  const {t, i, code, day} = b, k = kind(code);
+  document.body.className = $('sky').className = theme(code, day);
+  Sky({stars: !day && code <= 2, sun: day && code <= 2, night: !day, clouds: code == null || code <= 1 ? 0 : code === 2 ? 5 : 11, wet: k === 'rain' ? 'rain' : k === 'snow' ? 'snow' : ''});
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle($('sky')).getPropertyValue('--a').trim();
+  $('temp').textContent = deg(b.temp); $('cond').textContent = text(code, day);
+  $('range').textContent = `Max ${deg(b.hi)}  Min ${deg(b.lo)}`;
+  const known = b.temps.filter(x => x != null);
+  $('trust').textContent = `${agree(b.temps)[1]}: ${deg(Math.min(...known))} až ${deg(Math.max(...known))}`;
+  $('mini').children[0].textContent = here().name; $('mini').children[1].textContent = `${deg(b.temp)} | ${text(code, day)}`;
   $('main').hidden = false;
+  forecast();
+
+  const wind = med(H, 'wind_speed_10m', i), gust = med(H, 'wind_gusts_10m', i), from = C.wind_direction_10m, uv = BD.uv_index_max[t], aqi = d.air;
+  const side = from == null ? '–' : ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'][Math.round(from / 45) % 8];
+  const compass = `<svg viewBox="0 0 120 120" width="124" height="124" role="img" aria-label="Vietor fúka zo smeru ${side}"><circle cx="60" cy="60" r="52" fill="none" stroke="#fff6" stroke-width="7" stroke-dasharray="1 4.445"/>${[['S', 60, 22], ['V', 101, 64.5], ['J', 60, 107], ['Z', 19, 64.5]].filter((_, n) => from == null || Math.abs((from - n * 90 + 450) % 180 - 90) > 20).map(([l, x, y]) => `<text x="${x}" y="${y}" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">${l}</text>`).join('')}${from == null ? '' : `<g transform="rotate(${from} 60 60)"><path d="M60 5v33M60 82v24" stroke="#fff" stroke-width="2.500"/><circle cx="60" cy="8" r="4.500" fill="#fff"/><path d="M60 117l-6.500-13h13z" fill="#fff"/></g>`}<text x="60" y="62" fill="#fff" font-size="21" font-weight="600" text-anchor="middle">${num(wind)}</text><text x="60" y="76" fill="#fff" font-size="12" text-anchor="middle">km/h</text></svg>`;
+  const press = C.pressure_msl, was = BH.pressure_msl?.[i - 3], trend = press == null || was == null ? '' : press - was > 1 ? 'stúpa' : press - was < -1 ? 'klesá' : 'ustálený', turn = clamp(((press ?? 1013) - 1013) / 40, -1, 1) * 120;
+  const gauge = `<svg viewBox="0 0 120 108" width="124" height="112" role="img" aria-label="Tlak ${num(press)} hPa, ${trend}"><path d="M15 86A52 52 0 1 1 105 86" fill="none" stroke="#fff5" stroke-width="9" stroke-dasharray="1.500 4"/><path d="M60 3v14" transform="rotate(${turn} 60 60)" stroke="#fff" stroke-width="4" stroke-linecap="round"/><text x="60" y="62" fill="#fff" font-size="21" font-weight="600" text-anchor="middle">${num(press)}</text><text x="60" y="77" fill="#fff" font-size="12" text-anchor="middle">hPa</text><text x="60" y="98" fill="#fff" font-size="13" text-anchor="middle">${trend}</text></svg>`;
+  const wet = amount(med(D, 'precipitation_sum', t), med(D, 'snowfall_sum', t)), nx = D.time.findIndex((_, j) => j > t && med(D, 'precipitation_sum', j) >= .5);
+  const vis = C.visibility == null ? null : C.visibility / 1000, feel = C.apparent_temperature, diff = feel == null ? 0 : feel - b.temp;
+  const tile = (h, body, foot = '', w = '') => `<section class="tile ${w}"><h2>${h}</h2>${body}${foot && `<p>${foot}</p>`}</section>`, big = x => `<b>${x}</b>`;
+  $('tiles').innerHTML =
+    (aqi == null ? '' : tile('Kvalita ovzdušia', big(num(aqi)) + `<strong>${aqi <= 20 ? 'Dobrá' : aqi <= 40 ? 'Prijateľná' : aqi <= 60 ? 'Stredná' : aqi <= 80 ? 'Zlá' : aqi <= 100 ? 'Veľmi zlá' : 'Extrémne zlá'}</strong><div class="scale"><u style="left:${clamp(aqi, 1, 99)}%"></u></div>`, 'Európsky index, menej je lepšie.', 'w'))
+    + tile('Vietor', `<div class="split"><dl><div><dt>Vietor</dt><dd>${num(wind)} km/h</dd></div><div><dt>Nárazy</dt><dd>${num(gust)} km/h</dd></div><div><dt>Odkiaľ</dt><dd>${from == null ? '' : num(from) + '° '}${side}</dd></div></dl><div>${compass}</div></div>`, '', 'w')
+    + tile('Pocitovo', big(deg(feel)), diff < -2 ? 'Vietor alebo vlhkosť to robia chladnejším.' : diff > 2 ? 'Zdá sa teplejšie, než je.' : 'Podobne ako skutočná teplota.')
+    + tile('UV index', big(num(uv)) + `<strong>${uv == null ? '' : uv < 3 ? 'Nízky' : uv < 6 ? 'Stredný' : uv < 8 ? 'Vysoký' : 'Veľmi vysoký'}</strong><div class="scale"><u style="left:${clamp((uv ?? 0) * 9, 1, 99)}%"></u></div>`, 'Dnešné maximum.')
+    + tile('Zrážky dnes', big(wet[0]) + `<strong>${wet[1]}</strong>`, nx < 0 ? 'V ďalších dňoch sa zrážky nečakajú.' : `Ďalšie: ${dayName(D.time[nx], {weekday: 'long'})}, ${amount(med(D, 'precipitation_sum', nx), med(D, 'snowfall_sum', nx))[0]}.`)
+    + tile('Viditeľnosť', big(vis == null ? '–' : num(vis, vis < 10 ? 1 : 0) + ' km'), vis == null ? '' : vis >= 20 ? 'Výborný výhľad.' : vis >= 5 ? 'Dobrý výhľad.' : vis >= 1 ? 'Zhoršený výhľad.' : 'Hmla, pozor na ceste.')
+    + tile('Vlhkosť', big(num(C.relative_humidity_2m) + ' %'), `Rosný bod je teraz ${deg(C.dew_point_2m)}.`)
+    + tile('Tlak', gauge) + tile('Slnko', big(BD.sunset[t].slice(11)) + '<strong>Západ</strong>', `Východ ${BD.sunrise[t].slice(11)}`) + moon(tile);
+
+  $('models').innerHTML = KEYS.map(m => { const v = x => D[x + '_' + m]?.[t], r = v('precipitation_sum'); return `<tr><td>${MODELS[m]}</td><td>${deg(v('temperature_2m_min'))}</td><td>${deg(v('temperature_2m_max'))}</td><td>${num(r, 1)}${r == null ? '' : ' mm'}</td></tr>` }).join('');
+  $('when').textContent = 'Načítané ' + new Date(d.at).toLocaleString('sk', {day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit'});
+  return true;
+}
+// Snow in centimetres when it makes up most of the water (7 cm of snow is 10 mm), rain in millimetres
+const snowy = (mm, cm) => cm > 0 && cm / .7 >= (mm ?? 0) / 2 && cm >= .1;
+const amount = (mm, cm) => mm == null ? ['–', ''] : snowy(mm, cm) ? [num(cm, cm < 3 ? 1 : 0) + ' cm', 'Sneh'] : [num(mm, mm < 10 ? 1 : 0) + ' mm', mm < .1 ? 'Bez zrážok' : 'Dážď'];
+function moon(tile) {
+  const M = 29.530588853, a = ((Date.now() / 864e5 + 2440587.5 - 2451550.1) / M % 1 + 1) % 1, lit = (1 - Math.cos(a * 2 * Math.PI)) / 2, full = Math.round(((.5 - a + 1) % 1) * M);
+  const n = ['Nov', 'Dorastajúci kosáčik', 'Prvá štvrť', 'Dorastajúci Mesiac', 'Spln', 'Ubúdajúci Mesiac', 'Posledná štvrť', 'Ubúdajúci kosáčik'][[0, .25, .5, .75, 1].some(q => Math.abs(a - q) * M < 1) ? Math.round(a * 4) % 4 * 2 : Math.floor(a * 4) * 2 + 1];
+  // Half circle on the lit side, closed by the ellipse of the shadow edge
+  const rx = Math.abs(Math.cos(a * 2 * Math.PI)) * 34, up = a < .5;
+  const shape = `<svg viewBox="0 0 76 76" width="76" height="76" aria-hidden="true" style="margin:4px 0"><circle cx="38" cy="38" r="34" fill="#0004"/><path d="M38 4A34 34 0 0 ${up ? 1 : 0} 38 72A${rx} 34 0 0 ${up === lit > .5 ? 1 : 0} 38 4z" fill="#eceaf2"/></svg>`;
+  return tile('Mesiac', shape + `<strong>${n}</strong>`, `Osvetlené ${Math.round(lit * 100)} %. ${full ? `Spln o ${full} ${full === 1 ? 'deň' : full < 5 ? 'dni' : 'dní'}.` : 'Dnes je spln.'}`);
 }
 
-function drawPlaces() {
-  $('places').innerHTML = places.map((p, i) => `<span class="${same(p, place) ? 'on' : ''}"><button data-i="${i}">${esc(p.name)}</button><button class="del" data-del="${i}" aria-label="Odstrániť ${esc(p.name)}">×</button></span>`).join('');
+function forecast() {
+  const {d: {multi: {hourly: H, daily: D}, best: {hourly: BH, daily: BD}}, b} = shown, {t, i} = b, from = pick == null ? i : D.time.length && pick * 24;
+  const wet = snowy(med(D, 'precipitation_sum', t), med(D, 'snowfall_sum', t)) || b.temp < 1;
+  $('tabs').innerHTML = [['temp', 'Teplota', icon(2, 1, 25)], ['rain', 'Zrážky', svg(wet ? FLAKE : DROP, 21)], ['wind', 'Vietor', svg(WIND, 22)]].map(([k, l, s]) => `<button data-tab="${k}" aria-label="${l}" aria-pressed="${k === tab}">${s}</button>`).join('');
+  $('ttl').textContent = pick == null ? {temp: 'Najbližších 24 hodín', rain: 'Zrážky', wind: 'Vietor'}[tab] : pick === t ? 'Dnes' : dayName(D.time[pick], {weekday: 'long', day: 'numeric', month: 'numeric'});
+  $('sub').textContent = {temp: 'Teplota a šanca zrážok', rain: 'Množstvo za hodinu a šanca', wind: 'Rýchlosť a nárazy, km/h'}[tab];
+  const ch = x => x == null ? '' : Math.round(x) + ' %';
+  $('hours').innerHTML = H.time.slice(from, from + 24).map((h, n) => {
+    const j = from + n, now = j === i, p = BH.precipitation_probability[j], mm = med(H, 'precipitation', j), cm = med(H, 'snowfall', j), v = med(H, 'temperature_2m', j);
+    return `<div class="h">${now ? 'Teraz' : +h.slice(11, 13)}` + (tab === 'temp' ? icon(middle(vals(H, 'weather_code', j)), BH.is_day[j]) + `<span class="p">${p >= 10 ? ch(p) : ''}</span><span>${deg(now ? b.temp : v)}</span>`
+      : tab === 'rain' ? `<span class="col"><i class="${snowy(mm, cm) ? 'sn' : ''}" style="height:${mm ? clamp(Math.sqrt(mm / 6) * 100, 6, 100) : 0}%"></i></span><small>${mm >= .05 ? amount(mm, cm)[0] : '0 mm'}</small><span class="p">${ch(p)}</span>`
+      : `<span style="font-size:19px">${num(med(H, 'wind_speed_10m', j))}</span><small>nárazy</small><span>${num(med(H, 'wind_gusts_10m', j))}</span>`) + '</div>';
+  }).join('');
+  const js = D.time.map((_, j) => j).filter(j => j >= t && med(D, 'temperature_2m_max', j) != null && med(D, 'temperature_2m_min', j) != null), lo = j => med(D, 'temperature_2m_min', j), hi = j => med(D, 'temperature_2m_max', j);
+  const min = Math.min(...js.map(lo)), span = Math.max(...js.map(hi)) - min || 1, pc = x => clamp((x - min) / span * 100, 0, 100);
+  const hrs = (k, j) => [...Array(24)].map((_, n) => med(H, k, j * 24 + n)).map(x => x ?? 0), top = Math.max(30, ...js.map(j => Math.max(...hrs('wind_gusts_10m', j))));
+  $('days').innerHTML = js.map(j => {
+    const start = c => `<button class="d ${c}" data-day="${j}" aria-pressed="${j === pick}"><span>${j === t ? 'Dnes' : dayName(D.time[j])}</span>`, p = BD.precipitation_probability_max[j];
+    if (tab === 'temp') {
+      const [cls, label] = agree(vals(D, 'temperature_2m_max', j));
+      return start('') + `<span class="ic">${icon(middle(vals(D, 'weather_code', j)))}<span class="p">${p >= 10 ? ch(p) : ''}</span></span><span class="r lo">${deg(lo(j))}</span><span class="bar"><i style="left:${pc(lo(j))}%;right:${100 - pc(hi(j))}%;background:linear-gradient(90deg,${tint(lo(j))},${tint(hi(j))})"></i>${j === t ? `<u style="left:${pc(b.temp)}%"></u>` : ''}</span><span class="r">${deg(hi(j))}</span><span class="dot ${cls}" role="img" aria-label="${label}"></span></button>`;
+    }
+    if (tab === 'rain') {
+      const mm = hrs('precipitation', j), sum = med(D, 'precipitation_sum', j), cm = med(D, 'snowfall_sum', j), sn = snowy(sum, cm);
+      return start('two') + `<svg viewBox="0 0 108 28" width="108" height="28" aria-hidden="true">${[...Array(12)].map((_, n) => { const v = mm[n * 2] + mm[n * 2 + 1], y = v < .05 ? 0 : clamp(Math.sqrt(v / 12) * 28, 3, 28); return `<rect x="${n * 9 + 1}" width="6" height="28" rx="2" fill="#0003"/><rect x="${n * 9 + 1}" y="${28 - y}" width="6" height="${y}" rx="2" fill="${sn ? '#fff' : '#6fd0ff'}"/>` }).join('')}</svg><span class="r lo">${amount(sum, cm)[0]}</span><span class="r">${ch(p)}</span></button>`;
+    }
+    const s = hrs('wind_speed_10m', j), g = hrs('wind_gusts_10m', j), xy = a => a.map((v, n) => `${(n * 108 / 23).toFixed(1)} ${(30 - v / top * 28).toFixed(1)}`);
+    return start('wi') + `<svg viewBox="0 0 108 32" width="108" height="32" aria-hidden="true"><path d="M${xy(g).join('L')}L${xy(s).reverse().join('L')}z" fill="#3ed6c64d"/><path d="M${xy(s).join('L')}" fill="none" stroke="#3ed6c6" stroke-width="2.500" stroke-linejoin="round"/></svg><span class="r">${num(Math.min(...s))} – ${num(Math.max(...g))} <span class="u">km/h</span></span></button>`;
+  }).join('');
+  $('dayhint').textContent = 'Ťukni na deň a hore uvidíš jeho hodiny. ' + {temp: 'Farebná bodka ukazuje zhodu modelov: zelená dobrá, žltá stredná, červená slabá, prázdna málo modelov.', rain: 'Stĺpce sú po dvoch hodinách.', wind: 'Čiara je vietor, plocha nad ňou nárazy.'}[tab];
 }
-function choose(p, keep = true) {
-  place = p; store('place', p);
-  if (keep && !places.some(x => same(x, p))) { places.push(p); store('places', places) }
-  $('results').innerHTML = ''; $('q').value = ''; load();
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; forecast(); $('tabs').querySelector(`[data-tab=${tab}]`).focus({preventScroll: true}) } };
+$('days').onclick = e => { const b = e.target.closest('.d'); if (!b) return; const j = +b.dataset.day; pick = pick === j ? null : j; forecast(); $('hours').scrollLeft = 0; if (pick != null && $('hours').getBoundingClientRect().top < 70) $('hero').nextElementSibling.scrollIntoView({behavior: 'smooth'}) };
+
+function dots() { $('dots').innerHTML = all().map((p, i) => `<i class="${p.me ? 'me' : ''} ${i === at ? 'on' : ''}"></i>`).join('') }
+function go(n) {
+  if (n < 0 || n >= all().length || n === at) return;
+  $('page').className = ''; void $('page').offsetWidth; $('page').className = n > at ? 'l' : 'r';
+  at = n; scrollTo(0, 0); load();
 }
-$('places').onclick = e => {
+let sx = 0, sy = 0, swipe = false;
+$('page').addEventListener('touchstart', e => { swipe = e.touches.length === 1 && !e.target.closest('#hours'); sx = e.touches[0].clientX; sy = e.touches[0].clientY }, {passive: true});
+// The edges of the screen belong to the browser's own back gesture
+$('page').addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (swipe && sx > 24 && sx < innerWidth - 24 && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) go(at + (dx < 0 ? 1 : -1)) }, {passive: true});
+addEventListener('scroll', () => $('mini').classList.toggle('on', !!shown && scrollY > 210), {passive: true});
+
+// The list of places
+let editing = false, sumRun = 0;
+const save = () => { store('places', places); store('me', me) };
+function cards() {
+  $('edit').textContent = editing ? 'Hotovo' : 'Upraviť'; $('edit').setAttribute('aria-pressed', editing);
+  $('cards').innerHTML = all().map((p, i) => {
+    const m = cache[id(p)], s = sums[id(p)], b = (s && (!m || s.at > m.at) ? basics(s.multi) : null) ?? (m && basics(m.multi, m.best.hourly.is_day)) ?? (s && basics(s.multi)), n = i - (me ? 1 : 0);
+    return `<div class="pl"><button class="go ${b ? theme(b.code, b.day) : 'dull'}" data-go="${i}"><span><b>${esc(p.name)}</b><small>${p.me ? 'Moja poloha' : b ? b.clock : ''}</small></span><span class="t">${b ? deg(b.temp) : '–'}</span><span class="e">${b ? text(b.code, b.day) : ''}</span><span class="e">${b ? `Max ${deg(b.hi)} Min ${deg(b.lo)}` : ''}</span></button>${editing ? (p.me ? '' : `<button class="x" data-up="${n}" aria-label="Posunúť ${esc(p.name)} vyššie" ${n ? '' : 'disabled'}>↑</button>`) + `<button class="x" data-del="${i}" aria-label="Odstrániť ${esc(p.name)}">×</button>` : ''}</div>`;
+  }).join('') + (me ? '' : '<div class="pl"><button class="go dull" data-gps style="min-height:60px;align-items:center">Pridať moju polohu</button></div>');
+}
+async function openList() {
+  $('list').hidden = false; $('page').inert = true; editing = false; $('lmsg').textContent = ''; cards();
+  const my = ++sumRun, need = all().filter(p => Date.now() - Math.max(sums[id(p)]?.at ?? 0, cache[id(p)]?.at ?? 0) > 6e5);
+  if (!need.length) return;
+  try {
+    const r = [].concat(await get(API + `latitude=${need.map(p => p.lat)}&longitude=${need.map(p => p.lon)}&forecast_days=2&models=${KEYS}&hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min`));
+    need.forEach((p, i) => { if (r[i]) sums[id(p)] = {at: Date.now(), multi: r[i]} });
+    const keep = new Set(all().map(id)); sums = Object.fromEntries(Object.entries(sums).filter(([k]) => keep.has(k))); store('sums', sums);
+    if (my === sumRun) cards();
+  } catch (e) { if (my === sumRun) $('lmsg').textContent = why(e) }
+}
+function closeList() { $('list').hidden = true; $('page').inert = false; $('results').innerHTML = ''; $('q').value = ''; asked++ }
+$('openlist').onclick = openList;
+$('edit').onclick = () => { editing = !editing; cards(); if (!editing) dots() };
+$('cards').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.del) { places.splice(b.dataset.del, 1); store('places', places); drawPlaces() } else choose(places[b.dataset.i]);
+  const {go: g, up, del} = b.dataset;
+  if ('gps' in b.dataset) return locate(true);
+  if (g != null) { at = +g; closeList(); scrollTo(0, 0); return load() }
+  const cur = id(here());
+  if (up != null) places.splice(up - 1, 0, places.splice(up, 1)[0]);
+  if (del != null) { if (me && +del === 0) me = null; else places.splice(del - (me ? 1 : 0), 1); if (!all().length) places = [BA] }
+  save(); at = Math.max(0, all().findIndex(p => id(p) === cur)); cards(); load();
 };
 let found = [], timer, asked = 0;
 async function search() {
@@ -117,15 +223,39 @@ async function search() {
     found = r.results ?? [];
     $('results').innerHTML = found.map((x, i) => `<button data-i="${i}">${esc([x.name, x.admin1, x.country].filter(Boolean).join(', '))}</button>`).join('') || '<p>Nič sa nenašlo.</p>';
   } catch { if (my === asked) $('results').innerHTML = '<p>Hľadanie nefunguje, skús to znova.</p>' }
+  $('list').scrollTop = 0;
 }
 $('q').oninput = () => { asked++; clearTimeout(timer); timer = setTimeout(search, 300) };
 $('search').onsubmit = e => { e.preventDefault(); clearTimeout(timer); search() };
-$('results').onclick = e => { const x = found[e.target.dataset.i]; if (x) choose({name: x.name, lat: x.latitude, lon: x.longitude}) };
-$('gps').onclick = () => {
-  $('msg').hidden = false; $('msg').textContent = 'Zisťujem polohu…';
-  // Two decimals are about a kilometre: enough for weather, and the exact spot stays on the phone
-  navigator.geolocation.getCurrentPosition(g => choose({name: 'Moja poloha', lat: +g.coords.latitude.toFixed(2), lon: +g.coords.longitude.toFixed(2)}, false),
-    () => $('msg').textContent = 'Poloha nie je dostupná. Povoľ ju v nastaveniach alebo vyhľadaj obec.', {timeout: 10000, maximumAge: 300000});
+$('results').onclick = e => {
+  const x = found[e.target.dataset.i]; if (!x) return;
+  const p = {name: x.name, lat: x.latitude, lon: x.longitude};
+  if (!places.some(o => id(o) === id(p))) places.push(p);
+  save(); at = all().findIndex(o => !o.me && id(o) === id(p)); closeList(); scrollTo(0, 0); load();
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loaded > 600000) load() });
-load();
+
+function locate(asking) {
+  if (asking) $('lmsg').textContent = 'Zisťujem polohu…';
+  navigator.geolocation.getCurrentPosition(async g => {
+    // Two decimals are about a kilometre: enough for weather, and the exact spot stays on the phone
+    const n = {lat: +g.coords.latitude.toFixed(2), lon: +g.coords.longitude.toFixed(2), name: 'Moja poloha'};
+    if (me && id(n) === id(me) && me.name !== n.name) return;
+    try { const r = await get(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${n.lat}&longitude=${n.lon}&localityLanguage=sk`); n.name = r.city || r.locality || n.name } catch {}
+    if (!asking && !me) return;
+    const first = !me, was = at; me = n; save();
+    if (asking) { at = 0; closeList(); scrollTo(0, 0); load() } else if (was === 0) load(); else if (first) at++;
+  }, () => { if (asking) $('lmsg').textContent = 'Poloha nie je dostupná. Povoľ ju v nastaveniach alebo vyhľadaj obec.' }, {timeout: 10000, maximumAge: 300000});
+}
+
+$('openmap').onclick = () => {
+  const p = here();
+  $('frame').innerHTML = `<iframe title="Mapa zrážok Windy" src="https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=6&overlay=rain&product=ecmwf&level=surface&lat=${p.lat}&lon=${p.lon}&detailLat=${p.lat}&detailLon=${p.lon}&marker=true"></iframe>`;
+  $('map').hidden = false; $('page').inert = true; $('closemap').focus();
+};
+$('closemap').onclick = () => { $('map').hidden = true; $('page').inert = false; $('frame').innerHTML = '' };
+$('openmap').innerHTML = svg(line('M3 6.500l6-2.500 6 2.500 6-2.500v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20'), 23);
+$('openlist').innerHTML = svg(line('M9 6h11M9 12h11M9 18h11M4.500 6v.01M4.500 12v.01M4.500 18v.01'), 23);
+
+for (const k of ['data', 'place']) try { delete localStorage['pocasie-' + k] } catch {}
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (me) locate(); if (Date.now() - (cache[id(here())]?.at ?? 0) > 6e5) load() });
+load(); if (me) locate();
