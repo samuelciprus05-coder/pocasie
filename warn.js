@@ -1,4 +1,5 @@
-// Official warnings from MeteoAlarm, copied four times an hour by .github/vystrahy.py into the data branch
+// Official warnings. Austria is read live from GeoSphere; the others come from MeteoAlarm, whose feed browsers may not read,
+// so .github/vystrahy.py copies it into the data branch as often as GitHub runs it
 const Warn = (() => {
   const BOX = {SK: [16.79, 47.7, 22.59, 49.63], CZ: [12.06, 48.52, 18.89, 51.09], AT: [9.5, 46.34, 17.19, 49.05], PL: [14.13, 49, 24.16, 55.05], HU: [16.09, 45.71, 22.92, 48.61], HR: [13.18, 42.15, 19.48, 46.59], IT: [6.6, 36.61, 18.55, 47.12], DE: [5.95, 47.25, 15.06, 55.1]};
   const DATA = 'https://raw.githubusercontent.com/samuelciprus05-coder/pocasie/data/';
@@ -30,13 +31,24 @@ const Warn = (() => {
     }
     return near;
   })().catch(x => { delete areas[id(p)]; throw x });
+  const AT = {1: 1, 2: 10, 3: 2, 4: 2, 5: 3, 6: 5, 7: 6};
+  async function austria(p) {
+    const r = await get(`https://warnungen.zamg.at/wsapp/api/getWarningsForCoords?lat=${p.lat}&lon=${p.lon}&lang=en`);
+    if (!r.properties?.location) throw Error('no municipality');
+    return {at: Date.now() / 1000, w: (r.properties.warnings ?? []).map(({properties: x}) => ({l: +x.warnstufeid + 1, t: AT[x.warntypid], od: +x.rawinfo.start, do: +x.rawinfo.end, h: x.text, x: x.auswirkungen, r: x.empfehlungen, kto: 'GeoSphere Austria'}))};
+  }
+  const pick = (d, ok = () => true) => ({at: d.at, w: d.w.filter(x => x.l > 1 && x.do > Date.now() / 1000 && ok(x)).sort((x, y) => y.l - x.l || x.od - y.od)});
   // null: no source for this place; throws when the check failed or the copy is old
   async function check(p) {
     const a = await area(p); if (!a) return null;
+    if (a.cc === 'AT') {
+      const k = 'AT' + id(p); if (!(Date.now() - fresh[k]?.got < 3e5)) fresh[k] = {got: Date.now(), d: austria(p)};
+      try { return pick(await fresh[k].d) } catch { delete fresh[k] }
+    }
     if (!(Date.now() - fresh[a.cc]?.got < 3e5)) fresh[a.cc] = {got: Date.now(), d: get(DATA + a.cc + '.json').catch(x => { delete fresh[a.cc]; throw x })};
-    const d = await fresh[a.cc].d, now = Date.now() / 1000;
-    if (now - d.at > 3 * 3600) throw Error('old');
-    return {at: d.at, w: d.w.filter(x => x.do > now && x.kde.some(k => a.codes.includes(k))).sort((x, y) => y.l - x.l || x.od - y.od)};
+    const d = await fresh[a.cc].d;
+    if (Date.now() / 1000 - d.at > 3 * 3600) throw Error('old');
+    return pick(d, x => x.kde.some(k => a.codes.includes(k)));
   }
   const title = x => `${LEVEL[x.l] ?? 'Žltá'} výstraha: ${TYPE[x.t] ?? 'počasie'}`;
   const when = s => new Date(s * 1000).toLocaleString('sk', {weekday: 'short', hour: 'numeric', minute: '2-digit'});

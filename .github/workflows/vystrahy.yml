@@ -1,6 +1,7 @@
 name: Výstrahy
 on:
-  schedule: [{cron: '7,22,37,52 * * * *'}]
+  # GitHub skips many of these, so ask more often than needed
+  schedule: [{cron: '3-58/5 * * * *'}]
   workflow_dispatch:
   push:
     branches: [main]
