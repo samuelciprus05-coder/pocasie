@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 16;
+const VERSION = 17;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -66,8 +66,8 @@ async function load(force) {
   const base = API + `latitude=${p.lat}&longitude=${p.lon}&forecast_days=10`;
   try {
     const [multi, best, air] = await Promise.all([
-      get(base + `&models=${KEYS}&hourly=temperature_2m,apparent_temperature,weather_code,precipitation,snowfall,wind_speed_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,snowfall_sum`),
-      get(base + '&current=apparent_temperature,relative_humidity_2m,dew_point_2m,visibility,wind_direction_10m,pressure_msl&hourly=precipitation_probability,is_day,pressure_msl&daily=sunrise,sunset,uv_index_max,precipitation_probability_max'),
+      get(base + `&models=${KEYS}&hourly=temperature_2m,apparent_temperature,weather_code,precipitation,precipitation_probability,snowfall,wind_speed_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,snowfall_sum`),
+      get(base + '&current=apparent_temperature,relative_humidity_2m,dew_point_2m,visibility,wind_direction_10m,pressure_msl&hourly=precipitation_probability,is_day,pressure_msl&daily=sunrise,sunset,uv_index_max'),
       get(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi`).catch(() => null)]);
     // The chess app shares this storage, so keep only the latest places
     cache[id(p)] = {at: Date.now(), multi, best, air: air?.current?.european_aqi ?? null};
@@ -142,14 +142,17 @@ function moon(tile) {
 }
 
 function forecast() {
-  const {d: {multi: {hourly: H, daily: D}, best: {hourly: BH, daily: BD}}, b} = shown, {t, i} = b, from = pick == null ? i : D.time.length && pick * 24;
+  const {d: {multi: {hourly: H, daily: D}, best: {hourly: BH}}, b} = shown, {t, i} = b, from = pick == null ? i : D.time.length && pick * 24;
   const wet = snowy(med(D, 'precipitation_sum', t), med(D, 'snowfall_sum', t)) || b.temp < 1;
   $('tabs').innerHTML = [['temp', 'Teplota', icon(2, 1, 25)], ['rain', 'Zrážky', svg(wet ? FLAKE : DROP, 21)], ['wind', 'Vietor', svg(WIND, 22)]].map(([k, l, s]) => `<button data-tab="${k}" aria-label="${l}" aria-pressed="${k === tab}">${s}</button>`).join('');
   $('ttl').textContent = pick == null ? {temp: 'Najbližších 24 hodín', rain: 'Zrážky', wind: 'Vietor'}[tab] : pick === t ? 'Dnes' : dayName(D.time[pick], {weekday: 'long', day: 'numeric', month: 'numeric'});
   $('sub').textContent = {temp: 'Teplota a šanca zrážok', rain: 'Množstvo za hodinu a šanca', wind: 'Rýchlosť a nárazy, km/h'}[tab];
+  // The median of the models that give a chance; a day has the highest chance of its hours, so both always match
+  const chance = j => med(H, 'precipitation_probability', j) ?? BH.precipitation_probability[j] ?? null;
+  const peak = (a, z) => { const x = [...Array(z - a)].map((_, n) => chance(a + n)).filter(x => x != null); return x.length ? Math.max(...x) : null };
   const ch = x => x == null ? '' : Math.round(x) + ' %';
   $('hours').innerHTML = H.time.slice(from, from + 24).map((h, n) => {
-    const j = from + n, now = j === i, p = BH.precipitation_probability[j], mm = med(H, 'precipitation', j), cm = med(H, 'snowfall', j), v = med(H, 'temperature_2m', j);
+    const j = from + n, now = j === i, p = chance(j), mm = med(H, 'precipitation', j), cm = med(H, 'snowfall', j), v = med(H, 'temperature_2m', j);
     return `<div class="h">${now ? 'Teraz' : +h.slice(11, 13)}` + (tab === 'temp' ? icon(middle(vals(H, 'weather_code', j)), BH.is_day[j]) + `<span class="p">${p >= 10 ? ch(p) : ''}</span><span>${deg(now ? b.temp : v)}</span>`
       : tab === 'rain' ? `<span class="col"><i class="${snowy(mm, cm) ? 'sn' : ''}" style="height:${mm ? clamp(Math.sqrt(mm / 6) * 100, 6, 100) : 0}%"></i></span><small>${mm >= .05 ? amount(mm, cm)[0] : '0 mm'}</small><span class="p">${ch(p)}</span>`
       : `<span style="font-size:19px">${num(med(H, 'wind_speed_10m', j))}</span><small>nárazy</small><span>${num(med(H, 'wind_gusts_10m', j))}</span>`) + '</div>';
@@ -158,7 +161,7 @@ function forecast() {
   const min = Math.min(...js.map(lo)), span = Math.max(...js.map(hi)) - min || 1, pc = x => clamp((x - min) / span * 100, 0, 100);
   const hrs = (k, j) => [...Array(24)].map((_, n) => med(H, k, j * 24 + n)).map(x => x ?? 0), top = Math.max(30, ...js.map(j => Math.max(...hrs('wind_gusts_10m', j))));
   $('days').innerHTML = js.map(j => {
-    const start = c => `<button class="d ${c}" data-day="${j}" aria-pressed="${j === pick}"><span>${j === t ? 'Dnes' : dayName(D.time[j])}</span>`, p = j === t ? Math.max(...BH.precipitation_probability.slice(i, (t + 1) * 24)) : BD.precipitation_probability_max[j];
+    const start = c => `<button class="d ${c}" data-day="${j}" aria-pressed="${j === pick}"><span>${j === t ? 'Dnes' : dayName(D.time[j])}</span>`, p = peak(j === t ? i : j * 24, (j + 1) * 24);
     if (tab === 'temp') {
       // Today shows what is still to come, not the snow that fell in the morning
       const c = j === t ? middle(H.time.slice(i, (t + 1) * 24).map((_, n) => middle(vals(H, 'weather_code', i + n)))) : middle(vals(D, 'weather_code', j)), sun = j !== t || H.time.slice(i, (t + 1) * 24).some((_, n) => BH.is_day[i + n]);
