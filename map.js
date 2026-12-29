@@ -1,31 +1,37 @@
-// The rain map: real radar from the last two hours (RainViewer), and Windy for the forecast
+// The rain map: real radar from the last two hours (RainViewer), then the DMI HARMONIE forecast for the next day
+// (pictures drawn by .github/dazd.py), and Windy for the days after
 const Radar = (() => {
-  let map, frames = [], layers = {}, now = 0, timer, pins, host, got = 0, wait;
+  const DATA = 'https://raw.githubusercontent.com/samuelciprus05-coder/pocasie/data/';
+  let last = 0, map, frames = [], layers = {}, now = 0, timer, pins, host, got = 0, wait;
   const file = (tag, o) => new Promise((ok, no) => document.head.append(Object.assign(document.createElement(tag), o, {onload: ok, onerror: no})));
   const PLAY = svg('<path d="M8 5l11 7-11 7z" fill="currentColor"/>', 26), STOP = svg(line('M8.500 6v12M15.500 6v12', 'currentColor', 3), 26);
   const hm = s => new Date(s * 1000).toLocaleTimeString('sk', {hour: 'numeric', minute: '2-digit'});
   function stop() { clearTimeout(timer); timer = 0; $('run').innerHTML = PLAY; $('run').setAttribute('aria-label', 'Prehrať radar') }
   // RainViewer allows 100 pictures a minute, so use big tiles and fetch a time only when it is shown
-  const layer = n => layers[n] ??= L.tileLayer(`${host}${frames[n].path}/512/{z}/{x}/{y}/2/1_1.png`, {tileSize: 512, zoomOffset: -1, minNativeZoom: 1, maxNativeZoom: 8, opacity: 0, zIndex: 5, attribution: 'Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>'}).on('load', e => { e.target.ready = true });
+  const layer = n => layers[n] ??= frames[n].box ? L.imageOverlay(`${DATA}dazd/${frames[n].time}.png`, frames[n].box, {opacity: 0, zIndex: 5, className: 'rain', attribution: 'Predpoveď: DMI cez <a href="https://open-meteo.com/">Open-Meteo</a>'}).on('load error', e => { e.target.ready = true }) : L.tileLayer(`${host}${frames[n].path}/512/{z}/{x}/{y}/2/1_1.png`, {tileSize: 512, zoomOffset: -1, minNativeZoom: 1, maxNativeZoom: 8, opacity: 0, zIndex: 5, attribution: 'Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>'}).on('load', e => { e.target.ready = true });
   function show(n) {
-    now = n; const l = layer(n); if (!map.hasLayer(l)) { l.ready = false; l.addTo(map) }
+    now = n; const l = layer(n); if (!map.hasLayer(l)) { if (!frames[n].box) l.ready = false; l.addTo(map) }
     for (const k in layers) layers[k].setOpacity(+k === n ? .8 : 0);
-    const ago = Math.round((Date.now() / 1000 - frames[n].time) / 60);
-    $('rtime').textContent = `${hm(frames[n].time)}, pred ${ago < 60 ? ago + ' min' : Math.floor(ago / 60) + ' h ' + ago % 60 + ' min'}`;
+    const next = frames[n].box, t = new Date(frames[n].time * 1000), ago = Math.round((Date.now() / 1000 - frames[n].time) / 60);
+    $('rtime').textContent = next ? `Predpoveď ${t.getDate() === new Date().getDate() ? 'dnes' : 'zajtra'} ${hm(frames[n].time)}`
+      : `${n === last ? 'Teraz' : 'Radar'} ${hm(frames[n].time)}, pred ${ago < 60 ? ago + ' min' : Math.floor(ago / 60) + ' h ' + ago % 60 + ' min'}`;
     $('seek').value = n; $('seek').setAttribute('aria-valuetext', $('rtime').textContent);
   }
-  const trim = () => { for (const k in layers) if (+k !== now) { layers[k].remove(); delete layers[k] } };
+  const trim = () => { for (const k in layers) if (+k !== now && !frames[k]?.box) { layers[k].remove(); delete layers[k] } };
   function step(tries = 0) {
     if (!layers[now]?.ready && tries < 25) return timer = setTimeout(step, 120, tries + 1);
-    timer = setTimeout(() => { show((now + 1) % frames.length); step() }, now === frames.length - 1 ? 1400 : 450);
+    timer = setTimeout(() => { show((now + 1) % frames.length); step() }, now === frames.length - 1 || now === last ? 1400 : 450);
   }
   async function times() {
     try {
-      const r = await get('https://api.rainviewer.com/public/weather-maps.json'), past = r.radar?.past ?? [];
+      const [r, f] = await Promise.all([get('https://api.rainviewer.com/public/weather-maps.json'), get(DATA + 'dazd.json').catch(() => null)]), past = r.radar?.past ?? [];
       if (!past.length) throw Error('no radar');
       stop(); for (const k in layers) layers[k].remove(); layers = {};
       host = r.host; got = Date.now(); frames = past.filter((_, i) => (past.length - 1 - i) % 2 === 0);
-      $('seek').max = frames.length - 1; $('seek').disabled = $('run').disabled = false; show(frames.length - 1);
+      last = frames.length - 1; const t0 = Math.max(Date.now() / 1000, frames[last].time) + 300;
+      if (f) frames = frames.concat(f.h.filter(t => t > t0 && t < t0 + 86400).map(time => ({time, box: f.box})));
+      $('play').style.setProperty('--now', last / Math.max(1, frames.length - 1)); $('ticks').hidden = last === frames.length - 1;
+      $('seek').max = frames.length - 1; $('seek').disabled = $('run').disabled = false; show(last);
     } catch { if (!frames.length) $('rtime').textContent = 'Radar sa nepodarilo načítať. Skús to neskôr.' }
   }
   function drawPins() {
@@ -83,7 +89,7 @@ const Radar = (() => {
   function kind(k) {
     const w = k === 'windy', p = here(); stop();
     for (const b of $('kinds').children) b.setAttribute('aria-pressed', b.dataset.kind === k);
-    $('frame').hidden = !w; $('radar').hidden = $('play').hidden = w; $('look').style.visibility = $('center').style.visibility = w ? 'hidden' : '';
+    $('frame').hidden = !w; $('radar').hidden = $('play').hidden = w; $('side').style.visibility = w ? 'hidden' : '';
     $('frame').innerHTML = w ? `<iframe title="Predpoveď zrážok, Windy" src="https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=6&overlay=rain&product=ecmwf&level=surface&lat=${p.lat}&lon=${p.lon}"></iframe>` : '';
   }
   function close() { stop(); if (map) trim(); $('map').hidden = true; $('page').inert = false; $('frame').innerHTML = '' }
