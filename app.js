@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 8;
+const VERSION = 9;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -39,7 +39,8 @@ function tint(t) {
 
 const BA = {name: 'Bratislava', lat: 48.1486, lon: 17.1077}, id = p => p.lat + ',' + p.lon;
 let me = store('me'), places = store('places') ?? [];
-if (!places.length && !me) places = [BA];
+// The app opens at the current location; Bratislava only stands in until it is known
+if (!places.length && !me) places = [{...BA, def: true}];
 let at = 0, tab = 'temp', pick = null, run = 0, shown = null, cache = store('cache') ?? {}, sums = store('sums') ?? {};
 const all = () => [...(me ? [{...me, me: true}] : []), ...places], here = () => all()[at] ?? all()[0];
 
@@ -220,7 +221,7 @@ $('cards').onclick = e => {
   if (g != null) { at = +g; closeList(); scrollTo(0, 0); return load() }
   const cur = id(here());
   if (up != null) places.splice(up - 1, 0, places.splice(up, 1)[0]);
-  if (del != null) { if (me && +del === 0) me = null; else places.splice(del - (me ? 1 : 0), 1); if (!all().length) places = [BA] }
+  if (del != null) { if (me && +del === 0) { me = null; store('nome', true) } else places.splice(del - (me ? 1 : 0), 1); if (!all().length) places = [BA] }
   save(); at = Math.max(0, all().findIndex(p => id(p) === cur)); cards(); load();
 };
 let found = [], timer, asked = 0;
@@ -240,6 +241,7 @@ $('search').onsubmit = e => { e.preventDefault(); clearTimeout(timer); search() 
 $('results').onclick = e => {
   const x = found[e.target.dataset.i]; if (!x) return;
   const p = {name: x.name, lat: x.latitude, lon: x.longitude};
+  places = places.filter(o => !o.def);
   if (!places.some(o => id(o) === id(p))) places.push(p);
   save(); at = all().findIndex(o => !o.me && id(o) === id(p)); closeList(); scrollTo(0, 0); load();
 };
@@ -251,10 +253,17 @@ function locate(asking) {
     const n = {lat: +g.coords.latitude.toFixed(2), lon: +g.coords.longitude.toFixed(2), name: 'Moja poloha'};
     if (me && id(n) === id(me) && me.name !== n.name) return;
     try { const r = await get(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${n.lat}&longitude=${n.lon}&localityLanguage=sk`); n.name = r.city || r.locality || n.name } catch {}
-    if (!asking && !me) return;
-    const first = !me, was = at; me = n; save();
-    if (asking) { at = 0; closeList(); scrollTo(0, 0); load() } else if (was === 0) load(); else if (first) at++;
-  }, () => { if (asking) $('lmsg').textContent = 'Poloha nie je dostupná. Povoľ ju v nastaveniach alebo vyhľadaj obec.' }, {timeout: 10000, maximumAge: 300000});
+    // Removed from the list while we were looking
+    if (!asking && !me && store('nome')) return;
+    const first = !me, cur = here(), busy = !$('list').hidden || !$('map').hidden, stay = !asking && (at > 0 || (first && busy));
+    me = n; store('nome', null); if (first) places = places.filter(p => !p.def); save();
+    if (asking) closeList();
+    // The first place on screen gives way to the current location, a place the user moved to does not
+    at = stay ? Math.max(0, all().findIndex(p => !p.me && id(p) === id(cur))) : 0;
+    if (first && !stay) scrollTo(0, 0);
+    if (stay) dots(); else load();
+    if (!$('list').hidden) cards();
+  }, e => { if (!asking && !me && e.code === 1) store('nome', true); if (asking) $('lmsg').textContent = 'Poloha nie je dostupná. Povoľ ju v nastaveniach alebo vyhľadaj obec.' }, {timeout: 10000, maximumAge: 300000});
 }
 
 $('openmap').innerHTML = svg(line('M3 6.500l6-2.500 6 2.500 6-2.500v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20'), 23);
@@ -306,7 +315,7 @@ $('upnow').onclick = async () => {
 const back = store('back'); try { delete localStorage['pocasie-back'] } catch {}
 const returning = back && Date.now() - back.t < 12e4;
 if (returning) { at = Math.max(0, all().findIndex(p => id(p) === back.id && !!p.me === back.me)); tab = back.tab }
-load(); if (me) locate();
+load(); if (me || !store('nome')) locate();
 addEventListener('load', () => {
   if (returning) {
     $('more').open = back.more;
