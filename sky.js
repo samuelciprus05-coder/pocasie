@@ -16,7 +16,7 @@ const Sky = (() => {
   function frame(t, dt) {
     g.clearRect(0, 0, W, H);
     for (const s of mode.dots) { g.globalAlpha = .35 + .3 * Math.sin(t / 900 + s.p); g.fillStyle = '#fff'; g.beginPath(); g.arc(s.x, s.y, s.r, 0, 7); g.fill() }
-    if (mode.sun) { g.globalAlpha = 1; const r = g.createRadialGradient(W * .85, 40, 0, W * .85, 40, W * .8); r.addColorStop(0, '#fff2c0cc'); r.addColorStop(.15, '#ffe9a055'); r.addColorStop(1, '#ffe9a000'); g.fillStyle = r; g.fillRect(0, 0, W, H) }
+    if (mode.sun) { g.globalAlpha = 1; const r = g.createRadialGradient(W * .85, 110, 0, W * .85, 110, W * .8); r.addColorStop(0, '#fff2c0cc'); r.addColorStop(.15, '#ffe9a055'); r.addColorStop(1, '#ffe9a000'); g.fillStyle = r; g.fillRect(0, 0, W, H) }
     g.globalAlpha = mode.night ? .07 : .15;
     for (const p of puffs) { p.x += p.s * dt; if (p.x > W + 60) p.x = -p.w; g.drawImage(puff, p.x, p.y, p.w, p.w * .5); g.drawImage(puff, p.x + p.w * .3, p.y - 26, p.w * .6, p.w * .45) }
     if (mode.wet === 'rain') { g.globalAlpha = .35; g.strokeStyle = '#cfe6ff'; g.lineWidth = 1; g.beginPath(); for (const b of bits) { b.y += 620 * b.s * dt; if (b.y > H) { b.y = -20; b.x = R() * W } g.moveTo(b.x, b.y); g.lineTo(b.x - 1.5, b.y + 14 * b.s) } g.stroke() }

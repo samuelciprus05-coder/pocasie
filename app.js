@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 19;
+const VERSION = 20;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -9,7 +9,7 @@ const median = a => { a = a.filter(x => x != null).sort((x, y) => x - y); const 
 // A code is a category, so take a real one rather than an average
 const middle = a => { a = a.filter(x => x != null).sort((x, y) => x - y); return a.length ? a[(a.length - 1) >> 1] : null };
 const vals = (o, k, i) => KEYS.map(m => o[k + '_' + m]?.[i] ?? null), med = (o, k, i) => median(vals(o, k, i));
-const deg = x => x == null ? '–' : (Math.round(x) || 0) + '°', clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const deg = x => x == null ? '–' : String(Math.round(x) || 0).replace('-', '−') + '°', clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const num = (x, d = 0) => x == null ? '–' : x.toLocaleString('sk', {maximumFractionDigits: d});
 const dayName = (d, o = {weekday: 'short', day: 'numeric'}) => new Date(d + 'T12:00Z').toLocaleDateString('sk', {...o, timeZone: 'UTC'});
 
@@ -119,7 +119,7 @@ function draw(d) {
   $('temp').textContent = deg(b.temp); $('cond').textContent = text(code, day);
   $('range').textContent = `Max ${deg(b.hi)}  Min ${deg(b.lo)}`;
   const known = most(b.temps);
-  $('trust').textContent = `${agree(b.temps)[1]}: ${deg(known[0])} až ${deg(known.at(-1))}`;
+  $('trust').textContent = `${agree(b.temps)[1]}: ${[...new Set([known[0], known.at(-1)].map(deg))].join(' až ')}`;
   $('mini').children[0].textContent = here().name; $('mini').children[1].textContent = `${deg(b.temp)} | ${text(code, day)}`;
   $('main').hidden = false;
   forecast();
@@ -129,17 +129,20 @@ function draw(d) {
   const compass = `<svg viewBox="0 0 120 120" width="124" height="124" role="img" aria-label="Vietor fúka zo smeru ${side}"><circle cx="60" cy="60" r="52" fill="none" stroke="#fff6" stroke-width="7" stroke-dasharray="1 4.445"/>${[['S', 60, 22], ['V', 101, 64.5], ['J', 60, 107], ['Z', 19, 64.5]].filter((_, n) => from == null || Math.abs((from - n * 90 + 450) % 180 - 90) > 20).map(([l, x, y]) => `<text x="${x}" y="${y}" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">${l}</text>`).join('')}${from == null ? '' : `<g transform="rotate(${from} 60 60)"><path d="M60 5v33M60 82v24" stroke="#fff" stroke-width="2.500"/><circle cx="60" cy="8" r="4.500" fill="#fff"/><path d="M60 117l-6.500-13h13z" fill="#fff"/></g>`}<text x="60" y="62" fill="#fff" font-size="21" font-weight="600" text-anchor="middle">${num(wind)}</text><text x="60" y="76" fill="#fff" font-size="12" text-anchor="middle">km/h</text></svg>`;
   const press = C.pressure_msl, was = BH.pressure_msl?.[i - 3], trend = press == null || was == null ? '' : press - was > 1 ? 'stúpa' : press - was < -1 ? 'klesá' : 'ustálený', turn = clamp(((press ?? 1013) - 1013) / 40, -1, 1) * 120;
   const gauge = `<svg viewBox="0 0 120 108" width="124" height="112" role="img" aria-label="Tlak ${num(press)} hPa, ${trend}"><path d="M15 86A52 52 0 1 1 105 86" fill="none" stroke="#fff5" stroke-width="9" stroke-dasharray="1.500 4"/><path d="M60 3v14" transform="rotate(${turn} 60 60)" stroke="#fff" stroke-width="4" stroke-linecap="round"/><text x="60" y="62" fill="#fff" font-size="21" font-weight="600" text-anchor="middle">${num(press)}</text><text x="60" y="77" fill="#fff" font-size="12" text-anchor="middle">hPa</text><text x="60" y="98" fill="#fff" font-size="13" text-anchor="middle">${trend}</text></svg>`;
+  // The sun on its way from sunrise to sunset; what comes next is the large number
+  const up = BD.sunrise[t].slice(11), down = BD.sunset[t].slice(11), mins = x => x.slice(0, 2) * 60 + +x.slice(3), way = (mins(b.clock) - mins(up)) / (mins(down) - mins(up) || 1), light = way >= 0 && way <= 1, a = Math.PI * (1 - way);
   const wet = amount(med(D, 'precipitation_sum', t), med(D, 'snowfall_sum', t)), nx = D.time.findIndex((_, j) => j > t && med(D, 'precipitation_sum', j) >= .5);
   const vis = C.visibility == null ? null : C.visibility / 1000, feel = b.feel, diff = feel == null ? 0 : feel - b.temp;
   const tile = (h, body, foot = '', w = '') => `<section class="tile ${w}"><h2>${h}</h2>${body}${foot && `<p>${foot}</p>`}</section>`, big = x => `<b>${x}</b>`;
-  $('tiles').innerHTML = tile('Vietor', `<div class="split"><dl><div><dt>Vietor</dt><dd>${num(wind)} km/h</dd></div><div><dt>Nárazy</dt><dd>${num(gust)} km/h</dd></div><div><dt>Odkiaľ</dt><dd>${from == null ? '' : num(from) + '° '}${side}</dd></div></dl><div>${compass}</div></div>`, '', 'w')
+  const sun = tile('Slnko', big(light ? down : up) + `<strong>${light ? 'Západ' : 'Východ'}</strong><svg viewBox="0 0 130 58" width="130" height="58" aria-hidden="true"><path d="M13 48A52 40 0 0 1 117 48" fill="none" stroke="#fff6" stroke-width="2.500" stroke-dasharray="2 4"/><path d="M2 48h126" stroke="#fff5"/>${light ? `<circle cx="${(65 + 52 * Math.cos(a)).toFixed(1)}" cy="${(48 - 40 * Math.sin(a)).toFixed(1)}" r="6.500" fill="#ffd34d"/>` : ''}</svg>`, light ? `Východ ${up}` : `Západ ${down}`);
+  $('tiles').innerHTML = tile('Vietor', `<div class="split"><dl><div><dt>Rýchlosť</dt><dd>${num(wind)} km/h</dd></div><div><dt>Nárazy</dt><dd>${num(gust)} km/h</dd></div><div><dt>Odkiaľ</dt><dd>${from == null ? '' : num(from) + '° '}${side}</dd></div></dl><div>${compass}</div></div>`, '', 'w')
     + tile('Pocitovo', big(deg(feel)), diff < -2 ? 'Vietor to robí chladnejším.' : diff > 2 ? 'Vlhkosť to robí teplejším.' : 'Podobne ako skutočná teplota.')
     + tile('Zrážky dnes', big(wet[0]) + `<strong>${wet[1]}</strong>`, nx < 0 ? 'V ďalších dňoch sa zrážky nečakajú.' : `Ďalšie: ${dayName(D.time[nx], {weekday: 'long'})}, ${amount(med(D, 'precipitation_sum', nx), med(D, 'snowfall_sum', nx))[0]}.`);
   $('tiles2').innerHTML = (aqi == null ? '' : tile('Kvalita ovzdušia', big(num(aqi)) + `<strong>${aqi <= 20 ? 'Dobrá' : aqi <= 40 ? 'Prijateľná' : aqi <= 60 ? 'Stredná' : aqi <= 80 ? 'Zlá' : aqi <= 100 ? 'Veľmi zlá' : 'Extrémne zlá'}</strong><div class="scale"><u style="left:${clamp(aqi, 1, 99)}%"></u></div>`, 'Európsky index, menej je lepšie.', 'w'))
     + tile('UV index', big(num(uv)) + `<strong>${uv == null ? '' : uv < 3 ? 'Nízky' : uv < 6 ? 'Stredný' : uv < 8 ? 'Vysoký' : 'Veľmi vysoký'}</strong><div class="scale"><u style="left:${clamp((uv ?? 0) * 9, 1, 99)}%"></u></div>`, 'Dnešné maximum.')
     + tile('Viditeľnosť', big(vis == null ? '–' : num(vis, vis < 10 ? 1 : 0) + ' km'), vis == null ? '' : vis >= 20 ? 'Výborný výhľad.' : vis >= 5 ? 'Dobrý výhľad.' : vis >= 1 ? 'Zhoršený výhľad.' : 'Hmla, pozor na ceste.')
     + tile('Vlhkosť', big(num(C.relative_humidity_2m) + ' %'), `Rosný bod je teraz ${deg(C.dew_point_2m)}.`)
-    + tile('Tlak', gauge) + tile('Slnko', big(BD.sunset[t].slice(11)) + '<strong>Západ</strong>', `Východ ${BD.sunrise[t].slice(11)}`) + moon(tile);
+    + tile('Tlak', gauge) + sun + moon(tile);
 
   $('models').innerHTML = KEYS.map(m => { const v = x => D[x + '_' + m]?.[t], r = v('precipitation_sum'); return `<tr><td>${MODELS[m]}</td><td>${deg(v('temperature_2m_min'))}</td><td>${deg(v('temperature_2m_max'))}</td><td>${num(r, 1)}${r == null ? '' : ' mm'}</td></tr>` }).join('');
   $('when').textContent = 'Predpoveď načítaná ' + new Date(d.at).toLocaleString('sk', {hour: 'numeric', minute: '2-digit'}) + '.';
@@ -147,7 +150,7 @@ function draw(d) {
 }
 // Snow in centimetres when it makes up most of the water (7 cm of snow is 10 mm), rain in millimetres
 const snowy = (mm, cm) => cm > 0 && cm / .7 >= (mm ?? 0) / 2 && cm >= .1;
-const amount = (mm, cm) => mm == null ? ['–', ''] : snowy(mm, cm) ? [num(cm, cm < 3 ? 1 : 0) + ' cm', 'Sneh'] : [num(mm, mm < 10 ? 1 : 0) + ' mm', mm < .1 ? 'Bez zrážok' : 'Dážď'];
+const amount = (mm, cm) => mm == null ? ['–', ''] : snowy(mm, cm) ? [num(cm, cm < 3 ? 1 : 0) + '\u00a0cm', 'Sneh'] : [num(mm, mm < 10 ? 1 : 0) + '\u00a0mm', mm < .1 ? 'Bez zrážok' : 'Dážď'];
 function moon(tile) {
   const M = 29.530588853, a = ((Date.now() / 864e5 + 2440587.5 - 2451550.1) / M % 1 + 1) % 1, lit = (1 - Math.cos(a * 2 * Math.PI)) / 2, full = Math.round(((.5 - a + 1) % 1) * M);
   const n = ['Nov', 'Dorastajúci kosáčik', 'Prvá štvrť', 'Dorastajúci Mesiac', 'Spln', 'Ubúdajúci Mesiac', 'Posledná štvrť', 'Ubúdajúci kosáčik'][[0, .25, .5, .75, 1].some(q => Math.abs(a - q) * M < 1) ? Math.round(a * 4) % 4 * 2 : Math.floor(a * 4) * 2 + 1];
@@ -167,6 +170,8 @@ function forecast() {
   const chance = j => med(H, 'precipitation_probability', j) ?? BH.precipitation_probability[j] ?? null;
   const peak = (a, z) => { const x = [...Array(z - a)].map((_, n) => chance(a + n)).filter(x => x != null); return x.length ? Math.max(...x) : null };
   const ch = x => x == null ? '' : Math.round(x) + ' %';
+  // No line for the rain chance when no hour has any
+  $('hours').classList.toggle('dry', tab === 'temp' && !H.time.slice(from, from + 24).some((_, n) => chance(from + n) >= 10));
   $('hours').innerHTML = H.time.slice(from, from + 24).map((h, n) => {
     const j = from + n, now = j === i, p = chance(j), mm = med(H, 'precipitation', j), cm = med(H, 'snowfall', j), v = med(H, 'temperature_2m', j);
     return `<div class="h">${now ? 'Teraz' : +h.slice(11, 13)}` + (tab === 'temp' ? icon(middle(vals(H, 'weather_code', j)), BH.is_day[j]) + `<span class="p">${p >= 10 ? ch(p) : ''}</span><span>${deg(now ? b.temp : v)}</span>`
@@ -194,7 +199,7 @@ function forecast() {
   $('dayhint').textContent = 'Ťukni na deň pre jeho hodiny. ' + {temp: 'Bodka: zelená znamená, že sa modely zhodujú, žltá, že sa líšia o 3 až 6 stupňov, červená o viac.', rain: 'Stĺpce sú po dvoch hodinách.', wind: 'Čiara je vietor, plocha nárazy.'}[tab];
 }
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; forecast(); $('tabs').querySelector(`[data-tab=${tab}]`).focus({preventScroll: true}) } };
-$('days').onclick = e => { const b = e.target.closest('.d'); if (!b) return; const j = +b.dataset.day; pick = pick === j ? null : j; forecast(); $('hours').scrollLeft = 0; if (pick != null && $('hours').getBoundingClientRect().top < 70) $('hero').nextElementSibling.scrollIntoView({behavior: 'smooth'}) };
+$('days').onclick = e => { const b = e.target.closest('.d'); if (!b) return; const j = +b.dataset.day; pick = pick === j ? null : j; forecast(); $('hours').scrollLeft = 0; const c = $('hours').parentNode; if (pick != null && c.getBoundingClientRect().top < parseFloat(getComputedStyle(c).scrollMarginTop)) c.scrollIntoView({behavior: 'smooth'}) };
 
 function dots() {
   $('dots').hidden = all().length < 2; $('dots').innerHTML = all().map((p, i) => `<i class="${p.me ? 'me' : ''} ${i === at ? 'on' : ''}"></i>`).join('') }
@@ -207,7 +212,7 @@ let sx = 0, sy = 0, swipe = false;
 $('page').addEventListener('touchstart', e => { swipe = e.touches.length === 1 && !e.target.closest('#hours'); sx = e.touches[0].clientX; sy = e.touches[0].clientY }, {passive: true});
 // The edges of the screen belong to the browser's own back gesture
 $('page').addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (swipe && sx > 24 && sx < innerWidth - 24 && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) go(at + (dx < 0 ? 1 : -1)) }, {passive: true});
-addEventListener('scroll', () => $('mini').classList.toggle('on', !!shown && scrollY > 210), {passive: true});
+addEventListener('scroll', () => $('mini').classList.toggle('on', !!shown && scrollY > 175), {passive: true});
 
 // The list of places
 let editing = false, sumRun = 0;
