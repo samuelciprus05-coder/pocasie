@@ -6,17 +6,21 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Počasie 5">
-<meta name="theme-color" content="#141a33">
+<meta name="theme-color" content="#3a5168">
+<!-- Start with the sky of the last visit; the page itself waits for the weather -->
+<script>{ let l; try { l = JSON.parse(localStorage['pocasie-look']) } catch {} document.documentElement.className = 'boot ' + (l ? l[0] : 'cloud'); if (l) document.querySelector('[name=theme-color]').content = l[1] }</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="ikona2-180.png">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<div id="sky" aria-hidden="true"><canvas id="fx"></canvas></div>
 <div id="update" role="status" hidden><span id="newver"></span><button id="upnow">Aktualizovať</button><button id="uplater">Neskôr</button></div>
+<div id="home">
+<div id="sky" aria-hidden="true"><canvas id="fx"></canvas></div>
+<div id="roof" aria-hidden="true"></div>
 <div id="page">
-  <div id="mini" aria-hidden="true"><b></b><span></span></div>
-  <section id="hero"><p id="mine" hidden>Moja poloha</p><h1 id="name"></h1><p id="temp"></p><p id="cond"></p><p id="range"></p><p id="trust"></p></section>
-  <p id="msg" role="status"></p>
+  <section id="hero"><p id="mine" hidden>Moja poloha</p><h1 id="name"></h1><p id="mini" aria-hidden="true"></p><p id="temp"></p><p id="cond"></p><p id="range"></p><p id="trust"></p></section>
+  <div id="rest">
+  <p id="msg" role="status">Appka sa nenačítala celá. Skontroluj internet a otvor ju znova.</p>
   <div id="warn"></div>
   <main id="main" hidden>
     <section class="card">
@@ -33,12 +37,14 @@
     </details>
   </main>
   <p class="foot"><span id="wnote"></span> <span id="when"></span><br>Zdroj: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), <a href="https://meteoalarm.org/">MeteoAlarm</a> · <button id="ver" title="Skontrolovať aktualizáciu"></button></p>
-  <nav id="dock"><button id="openmap" aria-label="Mapa zrážok"></button><div id="dots" aria-hidden="true"></div><button id="openlist" aria-label="Zoznam miest"></button></nav>
+  </div>
+</div>
+<nav id="dock"><button id="openmap" aria-label="Mapa zrážok"></button><div id="dots" aria-hidden="true"></div><button id="openlist" aria-label="Zoznam miest"></button></nav>
 </div>
 <p id="toast" role="status" hidden></p>
 <section id="list" hidden aria-label="Zoznam miest">
   <div class="top"><h1>Počasie</h1><button id="edit" aria-pressed="false">Upraviť</button></div>
-  <form id="search" role="search"><input id="q" type="search" placeholder="Hľadať obec" aria-label="Hľadať obec" autocomplete="off"></form>
+  <form id="search" role="search"><input id="q" type="search" placeholder="Hľadať obec" aria-label="Hľadať obec" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"></form>
   <p id="lmsg" role="status"></p><div id="results"></div><div id="cards"></div>
 </section>
 <section id="map" hidden aria-label="Mapa zrážok">
@@ -50,5 +56,4 @@
 <script src="warn.js"></script>
 <script src="app.js"></script>
 <script src="map.js"></script>
-
 </body></html>

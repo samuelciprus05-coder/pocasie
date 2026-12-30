@@ -51,18 +51,29 @@ const Warn = (() => {
     return pick(d, x => x.kde.some(k => a.codes.includes(k)));
   }
   const title = x => `${LEVEL[x.l] ?? 'Žltá'} výstraha: ${TYPE[x.t] ?? 'počasie'}`;
-  const when = s => new Date(s * 1000).toLocaleString('sk', {weekday: 'short', hour: 'numeric', minute: '2-digit'});
+  const when = s => new Date(s * 1000).toLocaleDateString('sk', {weekday: 'short'}) + ' ' + clock(s * 1000);
+  // The last known warnings of each place. They stay on screen while new ones are read, so the page does not jump.
+  const known = p => { const o = (store('warn') ?? {})[id(p)]; return o && Date.now() / 1000 - o.at < 3 * 3600 ? pick(o) : null };
+  async function look(p) {
+    const r = await check(p); if (r) store('warn', Object.fromEntries([[id(p), r], ...Object.entries(store('warn') ?? {}).filter(([k]) => k !== id(p))].slice(0, 8)));
+    return r;
+  }
+  const at = r => clock(r.at * 1000);
+  function show(r) {
+    const cards = r.w.map(x => `<details class="card w${x.l}"><summary>${svg(line('M12 4L2.500 20h19zM12 10v4.500M12 17.300v.01'), 24)}<span><b>${title(x)}</b><small>${x.od * 1000 > Date.now() ? `Od ${when(x.od)} do ${when(x.do)}` : `Platí teraz, do ${when(x.do)}`}</small></span></summary>${x.h ? `<p>${esc(x.h)}</p>` : ''}<details class="full"><summary>Celý text</summary>${[x.x, x.r, x.kto].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</details></details>`);
+    put($('warn'), (cards[0] ?? '') + (cards.length > 1 ? `<details class="rest"><summary>Ďalšie výstrahy (${cards.length - 1})</summary>${cards.slice(1).join('')}</details>` : ''));
+    $('wnote').textContent = `${r.w.length ? 'Výstrahy' : 'Žiadne výstrahy pre túto oblasť,'} kontrolované ${at(r)}.`;
+  }
   async function draw(p) {
-    const mine = () => id(here()) === id(p); $('warn').innerHTML = ''; $('wnote').textContent = 'Kontrolujem výstrahy…';
+    const mine = () => id(here()) === id(p), old = known(p);
+    if (old) show(old); else { put($('warn'), ''); $('wnote').textContent = 'Kontrolujem výstrahy…' }
     try {
-      const r = await check(p); if (!mine()) return;
-      if (!r) return $('wnote').innerHTML = 'Pre túto krajinu výstrahy nemám.';
-      const cards = r.w.map(x => `<details class="card w${x.l}"><summary>${svg(line('M12 4L2.500 20h19zM12 10v4.500M12 17.300v.01'), 24)}<span><b>${title(x)}</b><small>${x.od * 1000 > Date.now() ? `Od ${when(x.od)} do ${when(x.do)}` : `Platí teraz, do ${when(x.do)}`}</small></span></summary>${x.h ? `<p>${esc(x.h)}</p>` : ''}<details class="full"><summary>Celý text</summary>${[x.x, x.r, x.kto].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</details></details>`);
-      $('warn').innerHTML = (cards[0] ?? '') + (cards.length > 1 ? `<details class="rest"><summary>Ďalšie výstrahy (${cards.length - 1})</summary>${cards.slice(1).join('')}</details>` : '');
-      $('wnote').textContent = `${r.w.length ? 'Výstrahy' : 'Žiadne výstrahy pre túto oblasť,'} kontrolované ${new Date(r.at * 1000).toLocaleTimeString('sk', {hour: 'numeric', minute: '2-digit'})}.`;
-    } catch { if (mine()) $('wnote').textContent = 'Výstrahy sa teraz nepodarilo overiť. Pozri ich priamo na SHMÚ alebo MeteoAlarm.' }
+      const r = await look(p); if (!mine()) return;
+      if (r) show(r); else $('wnote').textContent = 'Pre túto krajinu výstrahy nemám.';
+    } catch { if (mine()) $('wnote').textContent = `Výstrahy sa teraz nepodarilo overiť${old ? `, posledná kontrola ${at(old)}` : ''}. Pozri ich priamo na SHMÚ alebo MeteoAlarm.` }
   }
   // The strongest warning on every card of the list
-  const list = () => all().forEach(async p => { const x = (await check(p).catch(() => null))?.w[0], c = [...document.querySelectorAll('[data-w]')].find(e => e.dataset.w === id(p)); if (x && c) { c.className = 'w' + x.l; c.textContent = '⚠︎ ' + title(x) } });
-  return {draw, list};
+  const line1 = p => { const x = known(p)?.w[0]; return x ? `<small class="w${x.l}">⚠︎ ${title(x)}</small>` : '' };
+  const list = () => all().forEach(p => look(p).then(() => { if (root.dataset.view === 'list') cards() }, () => {}));
+  return {draw, list, line: line1};
 })();

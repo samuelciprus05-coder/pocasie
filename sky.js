@@ -22,7 +22,7 @@ const Sky = (() => {
     if (mode.wet === 'rain') { g.globalAlpha = .35; g.strokeStyle = '#cfe6ff'; g.lineWidth = 1; g.beginPath(); for (const b of bits) { b.y += 620 * b.s * dt; if (b.y > H) { b.y = -20; b.x = R() * W } g.moveTo(b.x, b.y); g.lineTo(b.x - 1.5, b.y + 14 * b.s) } g.stroke() }
     if (mode.wet === 'snow') { g.globalAlpha = .75; g.fillStyle = '#fff'; for (const b of bits) { b.y += 42 * b.s * dt; b.x += Math.sin(t / 1300 + b.s * 20) * 12 * dt; if (b.y > H) { b.y = -5; b.x = R() * W } g.beginPath(); g.arc(b.x, b.y, 1.7 * b.s, 0, 7); g.fill() } }
   }
-  function loop(t) { requestAnimationFrame(loop); if (still.matches || t - last < 33) return; frame(t, Math.min((t - last) / 1000, .1)); last = t }
+  function loop(t) { requestAnimationFrame(loop); if (still.matches || t - last < 33 || !cv.clientWidth) return; frame(t, Math.min((t - last) / 1000, .1)); last = t }
   addEventListener('resize', () => { if (innerWidth !== W || innerHeight > H) { make(); frame(0, 0) } });
   make(); requestAnimationFrame(loop);
   return m => { if (JSON.stringify(m) === mode.key) return; mode = {...m, key: JSON.stringify(m)}; make(); frame(0, 0) };
