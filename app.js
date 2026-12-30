@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 18;
+const VERSION = 19;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -57,7 +57,7 @@ async function get(url) {
 const why = e => e.status === 429 ? 'Zdroj počasia hlási vyčerpaný limit. Skús to neskôr alebo cez mobilné dáta.' : 'Počasie sa nepodarilo načítať. Skontroluj internet a skús to znova.';
 
 // Saved weather counts as fresh for 10 minutes, but not when an older version saved it without what this one needs
-const fresh = d => !!d && Date.now() - d.at < 6e5 && KEYS.some(m => d.multi.hourly['apparent_temperature_' + m]) && KEYS.some(m => d.multi.hourly['precipitation_probability_' + m]);
+const fresh = d => !!d && Date.now() - d.at < 6e5 && KEYS.some(m => d.multi.hourly['relative_humidity_2m_' + m]) && KEYS.some(m => d.multi.hourly['precipitation_probability_' + m]);
 let tried = 0;
 async function load(force) {
   const my = ++run, p = here(), old = cache[id(p)]; pick = null;
@@ -70,8 +70,8 @@ async function load(force) {
   const base = API + `latitude=${p.lat}&longitude=${p.lon}&forecast_days=10`;
   try {
     const [multi, best, air] = await Promise.all([
-      get(base + `&models=${KEYS}&hourly=temperature_2m,apparent_temperature,weather_code,precipitation,precipitation_probability,snowfall,wind_speed_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,snowfall_sum`),
-      get(base + '&current=apparent_temperature,relative_humidity_2m,dew_point_2m,visibility,wind_direction_10m,pressure_msl&hourly=precipitation_probability,is_day,pressure_msl&daily=sunrise,sunset,uv_index_max'),
+      get(base + `&models=${KEYS}&hourly=temperature_2m,relative_humidity_2m,weather_code,precipitation,precipitation_probability,snowfall,wind_speed_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,snowfall_sum`),
+      get(base + '&current=relative_humidity_2m,dew_point_2m,visibility,wind_direction_10m,pressure_msl&hourly=precipitation_probability,is_day,pressure_msl&daily=sunrise,sunset,uv_index_max'),
       get(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi`).catch(() => null)]);
     // The chess app shares this storage, so keep only the latest places
     cache[id(p)] = {at: Date.now(), multi, best, air: air?.current?.european_aqi ?? null};
@@ -82,6 +82,16 @@ async function load(force) {
   }
 }
 
+// Feels-like in °C from temperature, wind (km/h) and humidity (%). Cold: the wind chill of the weather services, for light wind too
+// (Environment Canada). From 27 °C the heat index. Between them the real temperature; the wind chill fades from 10 to 15 °C, so nothing jumps.
+const feels = (t, v, h) => {
+  if (t == null || v == null) return null;
+  if (t >= 27) return h == null || h < 40 ? t : Math.max(t, -8.784695 + 1.61139411 * t + 2.338549 * h - .14611605 * t * h - .012308094 * t * t - .016424828 * h * h + .002211732 * t * t * h + .00072546 * t * h * h - .000003582 * t * t * h * h);
+  if (t >= 15) return t;
+  const p = v ** .16, chill = v < 5 ? t + (-1.59 + .1345 * t) / 5 * v : 13.12 + .6215 * t - 11.37 * p + .3965 * t * p;
+  return t + Math.min(0, chill - t) * Math.min(1, (15 - t) / 5);
+};
+
 // What both the main page and the list show, so their numbers always match
 function basics({hourly: H, daily: D, utc_offset_seconds: off}, day) {
   // Times from the server are local to the place, so build "now" the same way
@@ -89,10 +99,12 @@ function basics({hourly: H, daily: D, utc_offset_seconds: off}, day) {
   const i = H.time.indexOf(now.slice(0, 13) + ':00'), t = D.time.indexOf(now.slice(0, 10));
   if (i < 0 || t < 0) return null;
   // Every model at this minute, between two whole hours
-  const f = local.getUTCMinutes() / 60, exact = k => { const next = vals(H, k, i + 1); return vals(H, k, i).map((x, n) => x == null || next[n] == null ? x : x + (next[n] - x) * f) };
-  const temps = exact('temperature_2m'), temp = median(temps);
+  const f = local.getUTCMinutes() / 60, exact = (list, next) => list.map((x, n) => x == null || next[n] == null ? x : x + (next[n] - x) * f);
+  const temps = exact(vals(H, 'temperature_2m', i), vals(H, 'temperature_2m', i + 1)), temp = median(temps);
+  // What the shown temperature and wind take away or add, so the feels-like always fits them
+  const change = j => { const t = med(H, 'temperature_2m', j), x = feels(t, med(H, 'wind_speed_10m', j), med(H, 'relative_humidity_2m', j)); return [x == null ? null : x - t] }, [extra] = exact(change(i), change(i + 1));
   if (temp == null) return null;
-  return {i, t, f, temps, temp, feel: median(exact('apparent_temperature')), clock: now.slice(11, 16), code: middle(vals(H, 'weather_code', i)), day: day ? day[i] : middle(vals(H, 'is_day', i)) ?? 1, hi: med(D, 'temperature_2m_max', t), lo: med(D, 'temperature_2m_min', t)};
+  return {i, t, f, temps, temp, feel: extra == null || temp == null ? null : temp + extra, clock: now.slice(11, 16), code: middle(vals(H, 'weather_code', i)), day: day ? day[i] : middle(vals(H, 'is_day', i)) ?? 1, hi: med(D, 'temperature_2m_max', t), lo: med(D, 'temperature_2m_min', t)};
 }
 const theme = (c, day) => day ? kind(c) : c <= 2 ? 'night' : 'dull';
 
@@ -118,10 +130,10 @@ function draw(d) {
   const press = C.pressure_msl, was = BH.pressure_msl?.[i - 3], trend = press == null || was == null ? '' : press - was > 1 ? 'stúpa' : press - was < -1 ? 'klesá' : 'ustálený', turn = clamp(((press ?? 1013) - 1013) / 40, -1, 1) * 120;
   const gauge = `<svg viewBox="0 0 120 108" width="124" height="112" role="img" aria-label="Tlak ${num(press)} hPa, ${trend}"><path d="M15 86A52 52 0 1 1 105 86" fill="none" stroke="#fff5" stroke-width="9" stroke-dasharray="1.500 4"/><path d="M60 3v14" transform="rotate(${turn} 60 60)" stroke="#fff" stroke-width="4" stroke-linecap="round"/><text x="60" y="62" fill="#fff" font-size="21" font-weight="600" text-anchor="middle">${num(press)}</text><text x="60" y="77" fill="#fff" font-size="12" text-anchor="middle">hPa</text><text x="60" y="98" fill="#fff" font-size="13" text-anchor="middle">${trend}</text></svg>`;
   const wet = amount(med(D, 'precipitation_sum', t), med(D, 'snowfall_sum', t)), nx = D.time.findIndex((_, j) => j > t && med(D, 'precipitation_sum', j) >= .5);
-  const vis = C.visibility == null ? null : C.visibility / 1000, feel = b.feel ?? C.apparent_temperature, diff = feel == null ? 0 : feel - b.temp;
+  const vis = C.visibility == null ? null : C.visibility / 1000, feel = b.feel, diff = feel == null ? 0 : feel - b.temp;
   const tile = (h, body, foot = '', w = '') => `<section class="tile ${w}"><h2>${h}</h2>${body}${foot && `<p>${foot}</p>`}</section>`, big = x => `<b>${x}</b>`;
   $('tiles').innerHTML = tile('Vietor', `<div class="split"><dl><div><dt>Vietor</dt><dd>${num(wind)} km/h</dd></div><div><dt>Nárazy</dt><dd>${num(gust)} km/h</dd></div><div><dt>Odkiaľ</dt><dd>${from == null ? '' : num(from) + '° '}${side}</dd></div></dl><div>${compass}</div></div>`, '', 'w')
-    + tile('Pocitovo', big(deg(feel)), diff < -2 ? 'Vietor alebo vlhkosť to robia chladnejším.' : diff > 2 ? 'Zdá sa teplejšie, než je.' : 'Podobne ako skutočná teplota.')
+    + tile('Pocitovo', big(deg(feel)), diff < -2 ? 'Vietor to robí chladnejším.' : diff > 2 ? 'Vlhkosť to robí teplejším.' : 'Podobne ako skutočná teplota.')
     + tile('Zrážky dnes', big(wet[0]) + `<strong>${wet[1]}</strong>`, nx < 0 ? 'V ďalších dňoch sa zrážky nečakajú.' : `Ďalšie: ${dayName(D.time[nx], {weekday: 'long'})}, ${amount(med(D, 'precipitation_sum', nx), med(D, 'snowfall_sum', nx))[0]}.`);
   $('tiles2').innerHTML = (aqi == null ? '' : tile('Kvalita ovzdušia', big(num(aqi)) + `<strong>${aqi <= 20 ? 'Dobrá' : aqi <= 40 ? 'Prijateľná' : aqi <= 60 ? 'Stredná' : aqi <= 80 ? 'Zlá' : aqi <= 100 ? 'Veľmi zlá' : 'Extrémne zlá'}</strong><div class="scale"><u style="left:${clamp(aqi, 1, 99)}%"></u></div>`, 'Európsky index, menej je lepšie.', 'w'))
     + tile('UV index', big(num(uv)) + `<strong>${uv == null ? '' : uv < 3 ? 'Nízky' : uv < 6 ? 'Stredný' : uv < 8 ? 'Vysoký' : 'Veľmi vysoký'}</strong><div class="scale"><u style="left:${clamp((uv ?? 0) * 9, 1, 99)}%"></u></div>`, 'Dnešné maximum.')
