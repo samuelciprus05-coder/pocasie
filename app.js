@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 20;
+const VERSION = 21;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -115,7 +115,9 @@ function draw(d) {
   const {t, i, code, day} = b, k = kind(code);
   document.body.className = $('sky').className = theme(code, day);
   Sky({stars: !day && code <= 2, sun: day && code <= 2, night: !day, clouds: code == null || code <= 1 ? 0 : code === 2 ? 5 : 11, wet: k === 'rain' ? 'rain' : k === 'snow' ? 'snow' : ''});
-  document.querySelector('meta[name=theme-color]').content = getComputedStyle($('sky')).getPropertyValue('--a').trim();
+  // iOS paints the strip under the clock in the background colour of the page
+  const roof = getComputedStyle($('sky')).getPropertyValue('--a').trim();
+  document.querySelector('meta[name=theme-color]').content = roof; document.documentElement.style.setProperty('--roof', roof);
   $('temp').textContent = deg(b.temp); $('cond').textContent = text(code, day);
   $('range').textContent = `Max ${deg(b.hi)}  Min ${deg(b.lo)}`;
   const known = most(b.temps);
@@ -174,7 +176,7 @@ function forecast() {
   $('hours').classList.toggle('dry', tab === 'temp' && !H.time.slice(from, from + 24).some((_, n) => chance(from + n) >= 10));
   $('hours').innerHTML = H.time.slice(from, from + 24).map((h, n) => {
     const j = from + n, now = j === i, p = chance(j), mm = med(H, 'precipitation', j), cm = med(H, 'snowfall', j), v = med(H, 'temperature_2m', j);
-    return `<div class="h">${now ? 'Teraz' : +h.slice(11, 13)}` + (tab === 'temp' ? icon(middle(vals(H, 'weather_code', j)), BH.is_day[j]) + `<span class="p">${p >= 10 ? ch(p) : ''}</span><span>${deg(now ? b.temp : v)}</span>`
+    return `<div class="h${p >= 10 ? '' : ' np'}">${now ? 'Teraz' : +h.slice(11, 13)}` + (tab === 'temp' ? icon(middle(vals(H, 'weather_code', j)), BH.is_day[j]) + `<span class="p">${p >= 10 ? ch(p) : ''}</span><span>${deg(now ? b.temp : v)}</span>`
       : tab === 'rain' ? `<span class="col"><i class="${snowy(mm, cm) ? 'sn' : ''}" style="height:${mm ? clamp(Math.sqrt(mm / 6) * 100, 6, 100) : 0}%"></i></span><small>${mm >= .05 ? amount(mm, cm)[0] : '0 mm'}</small><span class="p">${ch(p)}</span>`
       : `<span style="font-size:19px">${num(med(H, 'wind_speed_10m', j))}</span><small>nárazy</small><span>${num(med(H, 'wind_gusts_10m', j))}</span>`) + '</div>';
   }).join('');
