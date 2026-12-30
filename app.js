@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 22;
+const VERSION = 23;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), root = document.documentElement, KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -48,7 +48,7 @@ function tint(t) {
   return `rgb(${[1, 2, 3].map(k => Math.round(a[k] + (b[k] - a[k]) * f))})`;
 }
 
-const BA = {name: 'Bratislava', lat: 48.1486, lon: 17.1077}, id = p => p.lat + ',' + p.lon;
+const BA = {name: 'Bratislava', lat: 48.1486, lon: 17.1077}, ME = 'Moja poloha', id = p => p.lat + ',' + p.lon;
 let me = store('me'), places = store('places') ?? [];
 // The app opens at the current location; Bratislava only stands in until it is known
 if (!places.length && !me) places = [{...BA, def: true}];
@@ -90,7 +90,7 @@ const fresh = d => !!d && !d.moved && Date.now() - d.at < 6e5 && ['relative_humi
 let tried = 0;
 async function load(force) {
   const my = ++run, p = here(), old = cache[id(p)]; pick = null;
-  $('mine').hidden = !p.me; $('name').textContent = p.name; dots(); Warn.draw(p);
+  $('mine').hidden = !p.me || p.name === ME; $('name').textContent = p.name; dots(); Warn.draw(p);
   if (!(old && draw(old))) { $('main').hidden = true; shown = null; for (const x of ['mini', 'temp', 'cond', 'range', 'trust', 'when']) $(x).textContent = '' }
   $('msg').textContent = ''; root.classList.remove('boot'); fit(); head();
   if (shown && !force && fresh(old)) return;
@@ -282,7 +282,7 @@ function cards() {
   $('edit').textContent = editing ? 'Hotovo' : 'Upraviť'; $('edit').setAttribute('aria-pressed', editing); $('cards').className = editing ? 'edit' : '';
   put($('cards'), all().map((p, i) => {
     const b = brief(p), n = i - (me ? 1 : 0);
-    return `<div class="pl"><button class="go ${b ? theme(b.code, b.day) : 'dull'}" data-go="${i}"><span><b>${esc(p.name)}</b><small>${p.me ? 'Moja poloha' : b ? hm(b.clock) : ''}</small>${Warn.line(p)}</span><span class="t">${b ? deg(b.temp) : '–'}</span><span class="e">${b ? text(b.code, b.day) : ''}</span><span class="e">${b ? `<i>Max ${deg(b.hi)}</i> <i>Min ${deg(b.lo)}</i>` : ''}</span></button>${editing ? (p.me ? '' : `<button class="x" data-up="${n}" aria-label="Posunúť ${esc(p.name)} vyššie" ${n ? '' : 'disabled'}>↑</button>`) + `<button class="x" data-del="${i}" aria-label="Odstrániť ${esc(p.name)}">×</button>` : ''}</div>`;
+    return `<div class="pl"><button class="go ${b ? theme(b.code, b.day) : 'dull'}" data-go="${i}"><span><b>${esc(p.name)}</b><small>${p.me && p.name !== ME ? ME : b ? hm(b.clock) : ''}</small>${Warn.line(p)}</span><span class="t">${b ? deg(b.temp) : '–'}</span><span class="e">${b ? text(b.code, b.day) : ''}</span><span class="e">${b ? `<i>Max ${deg(b.hi)}</i> <i>Min ${deg(b.lo)}</i>` : ''}</span></button>${editing ? (p.me ? '' : `<button class="x" data-up="${n}" aria-label="Posunúť ${esc(p.name)} vyššie" ${n ? '' : 'disabled'}>↑</button>`) + `<button class="x" data-del="${i}" aria-label="Odstrániť ${esc(p.name)}">×</button>` : ''}</div>`;
   }).join('') + (me ? '' : '<div class="pl"><button class="go dull" data-gps style="min-height:60px;align-items:center">Pridať moju polohu</button></div>'));
 }
 async function openList() {
@@ -347,7 +347,7 @@ function locate(asking) {
   if (asking) $('lmsg').textContent = 'Zisťujem polohu…';
   navigator.geolocation.getCurrentPosition(async g => {
     // Three decimals are about 100 metres. A whole kilometre is too rough in the mountains: it can lie much higher, so the forecast would be too cold.
-    const n = {lat: +g.coords.latitude.toFixed(3), lon: +g.coords.longitude.toFixed(3), name: 'Moja poloha'};
+    const n = {lat: +g.coords.latitude.toFixed(3), lon: +g.coords.longitude.toFixed(3), name: ME};
     // A phone that lies still reports a slightly different spot each time
     if (me && km(me, n) < .15 && me.name !== n.name) return;
     try { const r = await get(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${n.lat}&longitude=${n.lon}&localityLanguage=sk`); n.name = r.city || r.locality || n.name } catch {}
@@ -378,14 +378,16 @@ const wake = () => {
   if (root.dataset.view === 'list') { cards(); Warn.list(); freshen(cards).catch(() => {}) }
 };
 document.addEventListener('visibilitychange', wake); addEventListener('online', wake);
-// An open app keeps up too: every minute the numbers for now, after 10 minutes new weather, but not under the hands of someone who looks at a chosen day.
-// After a failure it waits 5 minutes.
-setInterval(() => {
-  if (document.hidden || root.dataset.view === 'map') return;
+// An open app keeps up too: with every minute of the clock the numbers for now, after 10 minutes new weather, but not under the hands of someone
+// who looks at a chosen day. After a failure it waits 5 minutes.
+const minute = () => setTimeout(beat, 6e4 - Date.now() % 6e4 + 50);
+function beat() {
+  minute(); if (document.hidden || root.dataset.view === 'map') return;
   if (root.dataset.view) return editing || cards();
   const d = cache[id(here())];
   if (!fresh(d) && pick == null && Date.now() - tried > 3e5) load(); else { if (d && draw(d)) head(); Warn.draw(here()) }
-}, 6e4);
+}
+minute();
 // Updates: the app only offers them, it never reloads by itself
 let offered = 0, later = 0, asking = null, toastTimer;
 function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 5000) }
