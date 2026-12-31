@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- Installs the same app with a different home screen icon. The main address keeps its own icon. -->
+<html lang="sk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Počasie 5</title>
+<!-- iOS reads these when the icon is added. Without black-translucent it keeps a solid strip under the clock for good. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#17181c">
+<meta name="apple-mobile-web-app-title" content="Počasie 5">
+<link rel="apple-touch-icon" sizes="180x180" href="ikona3-180.png">
+<link rel="icon" href="ikona3-192.png">
+<link rel="manifest" href="manifest.json">
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;padding:24px;box-sizing:border-box;background:#17181c;color:#fff;font:17px/1.5 -apple-system,system-ui,sans-serif;text-align:center}img{width:120px;border-radius:27px}ol{text-align:left;padding-left:24px;max-width:320px}a{color:#8fd0ff;padding:12px}h1{font-size:24px;margin:20px 0 0}</style>
+<script>
+if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) location.replace('../');
+// The picture shown while the app opens, see the end of app.js
+else if (navigator.standalone === false) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = screen.width * devicePixelRatio; c.height = screen.height * devicePixelRatio;
+  const f = x.createLinearGradient(0, 0, 0, c.height); f.addColorStop(0, '#232f3c'); f.addColorStop(.6, '#384858'); f.addColorStop(1, '#4d5d6c'); x.fillStyle = f; x.fillRect(0, 0, 1, c.height);
+  x.imageSmoothingEnabled = false; x.drawImage(c, 0, 0, 1, c.height, 0, 0, c.width, c.height);
+  document.head.append(Object.assign(document.createElement('link'), {rel: 'apple-touch-startup-image', media: 'screen and (orientation: portrait)', href: c.toDataURL()}));
+}
+</script>
+</head><body>
+<img src="ikona3-180.png" alt="Čierna ikona s červeným mrakom a bielym slnkom">
+<h1>Počasie s červenou ikonou</h1>
+<ol><li>Ak už ikonu máš, najprv ju z plochy vymaž.</li><li>Ťukni na Zdieľať.</li><li>Vyber Pridať na plochu.</li><li>Otvor appku z novej ikony.</li></ol>
+<a href="../">Otvoriť počasie tu</a>
+</body></html>
