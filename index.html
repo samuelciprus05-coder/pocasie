@@ -50,14 +50,16 @@
 <section id="map" hidden aria-label="Mapa zrážok">
   <div id="radar"></div>
   <button id="closemap" class="glass" aria-label="Zavrieť mapu"></button>
-  <div id="kinds" class="glass slide" role="group" aria-label="Čo ukazuje mapa"><button data-kind="radar" aria-pressed="true">Radar</button><button data-kind="dni" aria-pressed="false">Ďalšie dni</button></div>
-  <div id="side" class="glass"><button id="center" aria-label="Späť na moje miesto"></button><button id="look" aria-label="Podrobná mapa" aria-pressed="false"></button></div>
+  <div id="scale" class="glass" aria-hidden="true"></div>
   <button id="credits" data-page="zdroje"></button>
+  <div id="side" class="glass"><button id="layers" aria-label="Čo ukazuje mapa" aria-haspopup="true" aria-expanded="false"></button><button id="center" aria-label="Späť na moje miesto"></button></div>
+  <button id="spots" class="glass" data-page="miesta" aria-label="Tvoje miesta"></button>
   <div id="play" class="glass">
-    <button id="run" aria-label="Prehrať"></button><p id="rtime" role="status">Načítavam radar…</p>
+    <button id="run" aria-label="Prehrať"></button><div><p id="rname">Zrážky</p><p id="rtime" role="status">Načítavam radar…</p></div>
+    <div id="spans" class="slide" role="group" aria-label="Ako ďaleko dopredu"><button data-span="0" aria-pressed="true">24 h</button><button data-span="1" aria-pressed="false">Dni</button></div>
     <div id="line"><input id="seek" type="range" min="0" max="0" value="0" aria-label="Čas na mape"><div id="ticks" aria-hidden="true"></div></div>
-    <p id="legend"><span>Slabé</span><i></i><span>Silné</span></p>
   </div>
+  <div id="menu" hidden><div id="mlist" role="menu"></div></div>
 </section>
 <!-- The window that comes from below: one day in detail, the warnings or the sources, see detail.js -->
 <dialog id="sheet" aria-labelledby="dtitle" tabindex="-1" autofocus><div id="shade"></div><div id="panel"><div id="dscroll"><div id="dbody"></div></div><div id="dhead"><button id="dclose" class="glass" aria-label="Zavrieť"></button><h2 id="dtitle"></h2></div><div id="dlist" hidden></div></div></dialog>

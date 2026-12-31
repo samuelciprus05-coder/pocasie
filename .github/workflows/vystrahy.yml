@@ -11,19 +11,19 @@ concurrency: {group: vystrahy}
 jobs:
   copy:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: mkdir out && python3 .github/vystrahy.py out
       # The rain forecast must never hold up the warnings
       - continue-on-error: true
-        timeout-minutes: 4
+        timeout-minutes: 6
         run: |
           git clone -q --depth 1 -b data "https://github.com/${{ github.repository }}" old || true
           pip install -q --only-binary :all: omfiles==1.2.0 numpy pillow
           python3 .github/dazd.py new old && cp -r new/. out/
       - run: |
-          for n in dazd dni; do [ -f out/$n.json ] || cp -r old/$n old/$n.json out/ || true; done
+          for n in dazd dni teplota teplota-d vietor vietor-d ovzdusie ovzdusie-d; do [ -f out/$n.json ] || cp -r old/$n old/$n.json out/ || true; done
       # The data branch always holds a single commit, so the project does not grow
       - run: |
           cd out && git init -q -b data && git add -A

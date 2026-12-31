@@ -117,14 +117,15 @@ const Detail = (() => {
     const r = b.getBoundingClientRect(), q = panel.getBoundingClientRect(); m.style.top = Math.max(60, Math.min(r.top - q.top, q.height - m.offsetHeight - 12)) + 'px'; m.querySelector('[aria-pressed=true]').focus({preventScroll: true});
   }
   // The window comes from below and leaves the same way, also from where the finger let it go
-  let out = null;
+  // The list of places on the map first takes only the lower half; the finger pulls it up
+  let out = null, low = false; const HALF = .46, rest = () => low ? HALF * 100 + '%' : '0', base = () => low ? panel.offsetHeight * HALF : 0, settle = () => { panel.style.transform = low ? `translateY(${rest()})` : ''; shade.style.opacity = '' };
   const calm = matchMedia('(prefers-reduced-motion:reduce)'), glide = (e, a, b, ms) => e.animate([a, b], {duration: calm.matches ? 1 : ms, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards'}), down = y => ({transform: `translateY(${y})`});
   function rise() {
     if (out) { out.forEach(a => a.cancel()); out = null } else if (box.open) return;
-    panel.style.transform = shade.style.opacity = '';
+    low = !!text?.[2]; settle();
     // The window itself takes the focus. iOS scrolls to a focused button, and while the panel is still below the screen that threw it too high
     if (!box.open) { box.showModal(); box.focus({preventScroll: true}); root.dataset.sheet = 1; bar() }
-    for (const a of [glide(panel, down('100%'), down('0'), 500), glide(shade, {opacity: 0}, {opacity: 1}, 350)]) a.finished.then(() => a.cancel(), () => {});
+    for (const a of [glide(panel, down('100%'), down(rest()), 500), glide(shade, {opacity: 0}, {opacity: 1}, 350)]) a.finished.then(() => a.cancel(), () => {});
   }
   function open(day, what) {
     if (day) date = day; if (M[what]) metric = what; if (!cur?.shown || !date) return;
@@ -134,16 +135,17 @@ const Detail = (() => {
   const link = (name, url, why = '') => `<a class="lk" href="${url}" target="_blank" rel="noopener"><span>${name}${why ? `<br><span class="dsub">${why}</span>` : ''}</span>${svg(line('M8 16L17 7M9.500 7H17v7.500', 'currentColor', 2), 18)}</a>`;
   const PAGES = {
     vystrahy: [() => 'Výstrahy', () => Warn.full(cur.p)],
+    miesta: [() => Radar.list().title, () => Radar.list().body, 'half'],
     zdroje: [() => 'Odkiaľ sú dáta', () => card('Predpoveď', `<p>Každé číslo je stredná hodnota piatich modelov: ${Object.values(MODELS).join(', ')}.</p>${link('Open-Meteo', 'https://open-meteo.com/', 'CC BY 4.0')}`)
       + card('Výstrahy', `<p>Zbiera ich MeteoAlarm od národných ústavov, tu sa môžu ukázať neskôr. Rakúske sú naživo z GeoSphere Austria.</p>${link('SHMÚ', 'https://www.shmu.sk/sk/?page=987', 'Slovensko')}${link('MeteoAlarm', 'https://meteoalarm.org/')}${link('GeoSphere Austria', 'https://warnungen.zamg.at/', 'CC BY 4.0')}`)
-      + card('Mapa zrážok', `<p>Posledné dve hodiny sú skutočný radar. Najbližší deň počíta model HARMONIE (DMI), ďalšie dni model IFS (ECMWF), oba cez Open-Meteo.</p>${link('RainViewer', 'https://www.rainviewer.com/', 'radar')}${link('DMI', 'https://www.dmi.dk/', 'CC BY 4.0')}${link('ECMWF', 'https://www.ecmwf.int/', 'CC BY 4.0')}${link('© OpenStreetMap', 'https://www.openstreetmap.org/copyright', 'podrobná mapa')}${link('Natural Earth', 'https://www.naturalearthdata.com/', 'hranice')}${link('GeoNames', 'https://www.geonames.org/', 'mestá, CC BY 4.0')}`)
+      + card('Mapa', `<p>Posledné dve hodiny zrážok sú skutočný radar. Najbližší deň počíta model HARMONIE (DMI), ďalšie dni a juhovýchod mapy model IFS (ECMWF). Kvalita ovzdušia je z CAMS. Všetky cez Open-Meteo.</p>${link('RainViewer', 'https://www.rainviewer.com/', 'radar')}${link('DMI', 'https://www.dmi.dk/', 'CC BY 4.0')}${link('ECMWF', 'https://www.ecmwf.int/', 'CC BY 4.0')}${link('CAMS', 'https://atmosphere.copernicus.eu/', 'Obsahuje upravené informácie služby Copernicus Atmosphere Monitoring Service')}${link('© OpenStreetMap', 'https://www.openstreetmap.org/copyright', 'podrobná mapa')}${link('Natural Earth', 'https://www.naturalearthdata.com/', 'hranice')}${link('GeoNames', 'https://www.geonames.org/', 'mestá, CC BY 4.0')}`)
       + card('Názov polohy', `<p>Názov miesta, kde práve si, hľadá BigDataCloud.</p>${link('BigDataCloud', 'https://www.bigdatacloud.com/')}`)]
   };
   function page(name) { if (!PAGES[name]) return; text = PAGES[name]; text.name = name; menu(false); rise(); draw(); area.scrollTop = 0 }
-  function close(from = 0) {
+  function close(from = base()) {
     if (!box.open || out) return; menu(false); done();
-    const h = panel.offsetHeight, mine = out = [glide(panel, down(from + 'px'), down('100%'), 340), glide(shade, {opacity: 1 - from / h}, {opacity: 0}, 300)];
-    mine[0].finished.then(() => { if (out !== mine) return; box.close(); mine.forEach(a => a.cancel()); out = null; panel.style.transform = shade.style.opacity = '' }, () => {});
+    const h = panel.offsetHeight, start = base(), mine = out = [glide(panel, down(from + 'px'), down('100%'), 340), glide(shade, {opacity: 1 - Math.max(0, from - start) / h}, {opacity: 0}, 300)];
+    mine[0].finished.then(() => { if (out !== mine) return; box.close(); mine.forEach(a => a.cancel()); out = null; low = false; settle() }, () => {});
   }
   box.addEventListener('close', () => { delete root.dataset.sheet; bar() });
   box.addEventListener('cancel', e => { e.preventDefault(); document.getElementById('dlist').hidden ? close() : menu(false) });
@@ -152,6 +154,7 @@ const Detail = (() => {
     if (e.target === shade || e.target === box) return close(); if (!b) return list.hidden || menu(false);
     if (b.id === 'dclose') return close(); if (b.id === 'dmenu') return menu(list.hidden);
     if (b.dataset.metric) { metric = b.dataset.metric; menu(false); draw(); document.getElementById('dmenu').focus({preventScroll: true}); return }
+    if (b.dataset.spot) { close(); return Radar.go(+b.dataset.spot) }
     menu(false); if (b.dataset.date) { date = b.dataset.date; draw() } if (b.dataset.feel) { feel = b.dataset.feel === '1'; draw() }
   });
   // Reading the chart with a finger or a mouse
@@ -179,22 +182,24 @@ const Detail = (() => {
   function go(e) {
     const t = e.touches[0], dx = t.clientX - f.x, dy = t.clientY - f.y; if (e.touches.length > 1 && f.way !== 'pull') return;
     if (!f.way) {
-      if (Math.hypot(dx, dy) < 3) return void (f.top && dy > 0 && e.cancelable && e.preventDefault());
-      f.way = f.c && Math.abs(dx) > Math.abs(dy) ? 'read' : f.top && dy > Math.abs(dx) ? 'pull' : 'scroll'; clearTimeout(f.hold); f.y0 = t.clientY;
+      if (Math.hypot(dx, dy) < 3) return void ((low || f.top && dy > 0) && e.cancelable && e.preventDefault());
+      f.way = f.c && Math.abs(dx) > Math.abs(dy) ? 'read' : (f.top && dy > Math.abs(dx)) || (low && Math.abs(dy) > Math.abs(dx)) ? 'pull' : 'scroll'; clearTimeout(f.hold); f.y0 = t.clientY;
       if (f.way === 'pull') menu(false);
     }
     if (f.way === 'scroll') return; if (e.cancelable) e.preventDefault();
     if (f.way === 'read') return read(f.c, t.clientX);
-    f.dy = Math.max(0, t.clientY - f.y0); f.t = [...f.t, [Date.now(), f.dy]].slice(-6);
-    panel.style.transform = `translateY(${f.dy}px)`; shade.style.opacity = 1 - f.dy / panel.offsetHeight;
+    f.dy = Math.max(-base(), t.clientY - f.y0); f.t = [...f.t, [Date.now(), f.dy]].slice(-6);
+    panel.style.transform = `translateY(${base() + f.dy}px)`; shade.style.opacity = 1 - Math.max(0, f.dy) / panel.offsetHeight;
   }
   function up(e) {
     const {el, way, dy, t, hold} = f; clearTimeout(hold); f = null; el.removeEventListener('touchmove', go); for (const x of ['touchend', 'touchcancel']) el.removeEventListener(x, up);
     if (way === 'read') { if (e?.cancelable) e.preventDefault(); return done() } if (way !== 'pull') return;
     const [t1, y1] = t[0], [t2, y2] = t.at(-1), speed = (y2 - y1) / Math.max(16, t2 - t1);
     // Where it would glide to with that speed decides
-    if (e?.type !== 'touchcancel' && dy + speed * 450 > panel.offsetHeight * .4) return close(dy);
-    panel.style.transform = shade.style.opacity = ''; glide(panel, down(dy + 'px'), down('0'), 380).onfinish = e => e.target.cancel();
+    const y = base() + dy, h = panel.offsetHeight, to = (y + (e?.type === 'touchcancel' ? 0 : speed * 450)) / h;
+    if (e?.type !== 'touchcancel' && to > (text?.[2] ? .72 : .4) && (!text?.[2] || low || y / h > .6)) return close(y);
+    if (text?.[2]) low = to > HALF / 2;
+    settle(); glide(panel, down(y + 'px'), down(rest()), 380).onfinish = e => e.target.cancel();
   }
   return {open, page, close, draw: () => { if (!kept && !f) draw() }, get state() { return box.open && !out ? text ? {page: text.name} : {date, metric} : null }};
 })();

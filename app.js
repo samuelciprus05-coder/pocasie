@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 26;
+const VERSION = 27;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), root = document.documentElement, KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -42,6 +42,7 @@ function agree(...lists) {
   const s = Math.max(...lists.map(a => a.at(-1) - a[0]));
   return s <= 3 ? ['good', 'Väčšina modelov sa zhoduje'] : s <= 6 ? ['mid', 'Modely sa trochu líšia'] : ['bad', 'Modely sa výrazne líšia'];
 }
+const toward = from => from == null ? '–' : ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'][Math.round(from / 45) % 8];
 const STOPS = [[-15, 90, 110, 255], [-5, 50, 145, 255], [3, 90, 200, 250], [11, 110, 215, 150], [18, 205, 215, 70], [26, 255, 170, 50], [34, 255, 85, 65]];
 function tint(t) {
   t = clamp(t, -15, 34); const i = clamp(STOPS.findIndex(s => s[0] >= t), 1, 6), [a, b] = [STOPS[i - 1], STOPS[i]], f = (t - a[0]) / (b[0] - a[0]);
@@ -278,7 +279,7 @@ function draw(g, d) {
   forecast(g); soon(g);
 
   const wind = med(H, 'wind_speed_10m', i), gust = med(H, 'wind_gusts_10m', i), from = C.wind_direction_10m, uv = BD.uv_index_max[t], aqi = d.air;
-  const side = from == null ? '–' : ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'][Math.round(from / 45) % 8];
+  const side = toward(from);
   const compass = `<svg viewBox="0 0 120 120" width="124" height="124" role="img" aria-label="Vietor fúka zo smeru ${side}"><circle cx="60" cy="60" r="52" fill="none" stroke="#fff6" stroke-width="7" stroke-dasharray="1 4.445"/>${[['S', 60, 22], ['V', 101, 64.5], ['J', 60, 107], ['Z', 19, 64.5]].filter((_, n) => from == null || Math.abs((from - n * 90 + 450) % 180 - 90) > 20).map(([l, x, y]) => `<text x="${x}" y="${y}" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">${l}</text>`).join('')}${from == null ? '' : `<g transform="rotate(${from} 60 60)"><path d="M60 5v33M60 82v24" stroke="#fff" stroke-width="2.500"/><circle cx="60" cy="8" r="4.500" fill="#fff"/><path d="M60 117l-6.500-13h13z" fill="#fff"/></g>`}<text x="60" y="62" fill="#fff" font-size="21" font-weight="600" text-anchor="middle">${num(wind)}</text><text x="60" y="76" fill="#fff" font-size="12" text-anchor="middle">km/h</text></svg>`;
   const press = C.pressure_msl, was = BH.pressure_msl?.[i - 3], trend = press == null || was == null ? '' : press - was > 1 ? 'stúpa' : press - was < -1 ? 'klesá' : 'ustálený', turn = clamp(((press ?? 1013) - 1013) / 40, -1, 1) * 120;
   const gauge = `<svg viewBox="0 0 120 108" width="124" height="112" role="img" aria-label="Tlak ${num(press)} hPa, ${trend}"><path d="M15 86A52 52 0 1 1 105 86" fill="none" stroke="#fff5" stroke-width="9" stroke-dasharray="1.500 4"/><path d="M60 3v14" transform="rotate(${turn} 60 60)" stroke="#fff" stroke-width="4" stroke-linecap="round"/><text x="60" y="62" fill="#fff" font-size="21" font-weight="600" text-anchor="middle">${num(press)}</text><text x="60" y="77" fill="#fff" font-size="12" text-anchor="middle">hPa</text><text x="60" y="98" fill="#fff" font-size="13" text-anchor="middle">${trend}</text></svg>`;
@@ -447,7 +448,7 @@ async function openList() {
 async function freshen(done) {
   const my = ++sumRun, need = all().filter(p => Date.now() - Math.max(sums[id(p)]?.at ?? 0, cache[id(p)]?.at ?? 0) > 6e5);
   if (!need.length) return;
-  const r = [].concat(await get(API + `latitude=${need.map(p => p.lat)}&longitude=${need.map(p => p.lon)}&forecast_days=2&models=${KEYS}&hourly=temperature_2m,weather_code,precipitation,snowfall,is_day&daily=temperature_2m_max,temperature_2m_min`));
+  const r = [].concat(await get(API + `latitude=${need.map(p => p.lat)}&longitude=${need.map(p => p.lon)}&forecast_days=2&models=${KEYS}&hourly=temperature_2m,weather_code,precipitation,snowfall,is_day,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min`));
   need.forEach((p, i) => { if (r[i]) sums[id(p)] = {at: Date.now(), multi: r[i]} });
   const keep = new Set(all().map(id)); sums = Object.fromEntries(Object.entries(sums).filter(([k]) => keep.has(k))); store('sums', sums);
   if (my === sumRun) done();
