@@ -64,9 +64,10 @@ const Warn = (() => {
     put($('warn'), (cards[0] ?? '') + (cards.length > 1 ? `<details class="rest"><summary>Ďalšie výstrahy (${cards.length - 1})</summary>${cards.slice(1).join('')}</details>` : ''));
     $('wnote').textContent = `${r.w.length ? 'Výstrahy' : 'Žiadne výstrahy pre túto oblasť,'} kontrolované ${at(r)}.`;
   }
-  async function draw(p) {
+  async function draw(p, peek) {
     const mine = () => id(here()) === id(p), old = known(p);
     if (old) show(old); else { put($('warn'), ''); $('wnote').textContent = 'Kontrolujem výstrahy…' }
+    if (peek) return;
     try {
       const r = await look(p); if (!mine()) return;
       if (r) show(r); else $('wnote').textContent = 'Pre túto krajinu výstrahy nemám.';
@@ -75,5 +76,5 @@ const Warn = (() => {
   // The strongest warning on every card of the list
   const line1 = p => { const x = known(p)?.w[0]; return x ? `<small class="w${x.l}">⚠︎ ${title(x)}</small>` : '' };
   const list = () => all().forEach(p => look(p).then(() => { if (root.dataset.view === 'list') cards() }, () => {}));
-  return {draw, list, line: line1};
+  return {draw, list, look, line: line1};
 })();

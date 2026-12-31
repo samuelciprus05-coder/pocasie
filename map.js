@@ -79,7 +79,7 @@ const Radar = (() => {
   async function background() {
     const detail = store('map') === 'detail'; $('look').setAttribute('aria-pressed', detail);
     if (!detail && !plain) try {
-      data = await get('mapa.json'); data.cities.sort((a, b) => b[3] - a[3]);
+      data ??= await get('mapa.json'); data.cities.sort((a, b) => b[3] - a[3]);
       for (const [n, z] of [['ground', 150], ['names', 450]]) { map.createPane(n).style.zIndex = z; map.getPane(n).style.pointerEvents = 'none' }
       plain = L.polygon(data.land.flat(), {pane: 'ground', renderer: L.canvas({pane: 'ground', padding: .4}), interactive: false, color: '#8a8f9c', weight: 1, fillColor: '#43474f', fillOpacity: 1, smoothFactor: .6, attribution: 'Mapa: Natural Earth, <a href="https://www.geonames.org/">GeoNames</a>'});
       labels = L.layerGroup().addTo(map); map.on('moveend', names);
@@ -88,11 +88,12 @@ const Radar = (() => {
     names();
   }
   const home = () => map.setView([here().lat, here().lon], 6);
+  const library = async () => { if (!window.L) try { await (wait ??= Promise.all([file('link', {rel: 'stylesheet', href: 'leaflet/leaflet.css'}), file('script', {src: 'leaflet/leaflet.js'})])) } catch (e) { wait = null; throw e } };
   async function open() {
     view('map'); $('closemap').focus(); kind('radar');
     try {
-      if (!window.L) await (wait ??= Promise.all([file('link', {rel: 'stylesheet', href: 'leaflet/leaflet.css'}), file('script', {src: 'leaflet/leaflet.js'})]));
-    } catch { wait = null; $('rtime').textContent = 'Mapa sa nepodarila načítať. Skontroluj internet.'; return }
+      await library();
+    } catch { $('rtime').textContent = 'Mapa sa nepodarila načítať. Skontroluj internet.'; return }
     if (root.dataset.view !== 'map') return;
     if (!map) {
       map = L.map('radar', {zoomControl: false, minZoom: 3, maxZoom: 10, worldCopyJump: true});
@@ -114,6 +115,27 @@ const Radar = (() => {
     $('frame').innerHTML = w ? `<iframe title="Predpoveď zrážok, Windy" src="https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=6&overlay=rain&product=ecmwf&level=surface&lat=${p.lat.toFixed(2)}&lon=${p.lon.toFixed(2)}"></iframe>` : '';
   }
   function close() { stop(); if (map) trim(); $('frame').innerHTML = ''; view('') }
+  // The small map on the page: the newest radar around the place. It loads only when it comes near the screen.
+  let mini, miniRain, towns, miniAt = 0, close_ = false, latest;
+  async function small() {
+    if (!close_ || root.dataset.view || $('main').hidden || document.hidden) return;
+    try {
+      await library(); data ??= await get('mapa.json');
+      if (!mini) {
+        mini = L.map('mini-map', {zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, doubleClickZoom: false, scrollWheelZoom: false, boxZoom: false, keyboard: false, tap: false, zoomAnimation: false, fadeAnimation: false});
+        mini.setView([here().lat, here().lon], 7);
+        L.polygon(data.land.flat(), {renderer: L.svg({padding: .3}), interactive: false, color: '#8a8f9c', weight: 1, fillColor: '#43474f', fillOpacity: 1, smoothFactor: .6}).addTo(mini); towns = L.layerGroup().addTo(mini);
+      }
+      mini.invalidateSize({pan: false}); const p = here(); mini.setView([p.lat, p.lon], 7, {animate: false}); towns.clearLayers();
+      const taken = [[p.lat, p.lon]].map(c => mini.latLngToContainerPoint(c)), box = mini.getBounds(), tag = (la, lo, html) => L.marker([la, lo], {interactive: false, keyboard: false, icon: L.divIcon({className: '', iconSize: [0, 0], html})}).addTo(towns);
+      for (const [n, la, lo] of [...data.cities].sort((a, b) => b[3] - a[3])) { if (taken.length > 9) break; if (!box.contains([la, lo])) continue; const c = mini.latLngToContainerPoint([la, lo]); if (c.x < 30 || c.x > mini.getSize().x - 30 || c.y > mini.getSize().y - 24 || taken.some(t => Math.abs(t.x - c.x) < 80 && Math.abs(t.y - c.y) < 34)) continue; taken.push(c); tag(la, lo, `<div class="town">${esc(n)}</div>`) }
+      const b = brief(p); tag(p.lat, p.lon, `<div class="pin" style="transform:translate(-50%,-17px)"><b>${b ? deg(b.temp) : '•'}</b></div>`);
+      $('mini-map').style.opacity = 1;
+      if (Date.now() - miniAt > 3e5) { const r = await get('https://api.rainviewer.com/public/weather-maps.json'), f = r.radar?.past?.at(-1); if (!f) throw Error('no radar'); miniAt = Date.now(); if (f.time !== latest) { latest = f.time; miniRain?.remove(); miniRain = L.tileLayer(`${r.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`, {tileSize: 512, zoomOffset: -1, opacity: .8, zIndex: 5, pane: 'markerPane'}).addTo(mini) } }
+      $('mini-time').textContent = `Radar ${clock(latest * 1000)}`;
+    } catch { if (!latest) $('mini-time').textContent = 'Radar sa nepodarilo načítať' }
+  }
+  new IntersectionObserver(e => { close_ = e.at(-1).isIntersecting; small() }, {rootMargin: '300px'}).observe($('rainmap')); addEventListener('weather', small); $('mini-open').onclick = open;
   // An open map keeps up with the time too
   const keep = () => { if (!document.hidden && root.dataset.view === 'map' && frames.length && !timer) Date.now() - got > 3e5 ? times() : label() };
   document.addEventListener('visibilitychange', keep); setInterval(keep, 6e4);

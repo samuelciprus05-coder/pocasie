@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 23;
+const VERSION = 24;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), root = document.documentElement, KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -52,19 +52,22 @@ const BA = {name: 'Bratislava', lat: 48.1486, lon: 17.1077}, ME = 'Moja poloha',
 let me = store('me'), places = store('places') ?? [];
 // The app opens at the current location; Bratislava only stands in until it is known
 if (!places.length && !me) places = [{...BA, def: true}];
-let at = 0, tab = 'temp', pick = null, run = 0, shown = null, cache = store('cache') ?? {}, sums = store('sums') ?? {};
+let at = 0, tab = 'temp', run = 0, shown = null, cache = store('cache') ?? {}, sums = store('sums') ?? {};
 const all = () => [...(me ? [{...me, me: true}] : []), ...places], here = () => all()[at] ?? all()[0];
 const km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 111.2;
 
 // One screen at a time: '' is the forecast, 'list' the places, 'map' the rain map. The forecast keeps its scroll position.
 let seen = 0;
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
 const bar = () => document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).backgroundColor;
 function view(v) {
   const was = root.dataset.view ?? ''; if (v === was) return;
-  if (!was) seen = scrollY;
+  settle(); if (!was) seen = scrollY;
   if (v) root.dataset.view = v; else delete root.dataset.view;
   $('home').hidden = !!v; $('list').hidden = v !== 'list'; $('map').hidden = v !== 'map';
   scrollTo(0, v ? 0 : seen); bar(); if (!v) { fit(); head() }
+  // Screens change like in an app, not like pages
+  if (!calm.matches && !root.classList.contains('boot')) $(v || 'home').animate(v ? [{opacity: 0, transform: v === 'list' ? 'translateY(28px)' : 'scale(.95)'}, {opacity: 1, transform: 'none'}] : [{opacity: 0}, {opacity: 1}], {duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)'});
 }
 // A long name gets smaller letters, so the header keeps its height
 function fit() { const n = $('name'); n.style.fontSize = ''; if (n.scrollWidth > n.clientWidth && n.clientWidth) n.style.fontSize = Math.max(20, Math.floor(33 * n.clientWidth / n.scrollWidth)) + 'px' }
@@ -74,6 +77,12 @@ function head() {
   const h = $('hero'), y = h.getBoundingClientRect().top, edge = $('rest').getBoundingClientRect().top - y, low = e => e.offsetTop + e.offsetHeight, name = low($('name'));
   const small = shown ? clamp((name + 112 - edge) / 36, 0, 1) : 0, mine = clamp((y - parseFloat(getComputedStyle(h).top)) / 24, 0, 1), lines = ['temp', 'cond', 'range', 'trust'].map(k => [k, clamp((edge - low($(k))) / 36, 0, 1)]);
   for (const [k, o] of [...lines, ['mine', mine], ['mini', small], ['roof', small]]) $(k).style.opacity = o;
+  // What passes under the waiting heading of its card is cut off there
+  for (const h of $('main').querySelectorAll('#main .card>.top,.tile>h2,#soon>h2,#rainmap>h2')) {
+    const c = h.parentNode, r = c.getBoundingClientRect(), on = r.height && r.top < y + name + 40 && r.bottom > 0; if (!on && !c.cut) continue; c.cut = on;
+    const low = h.getBoundingClientRect().bottom + 4;
+    for (let e = h.nextElementSibling; e; e = e.nextElementSibling) { const d = on ? low - e.getBoundingClientRect().top : 0; e.style.clipPath = d > 6 ? `inset(${d.toFixed(1)}px -20px -20px)` : '' }
+  }
   $('roof').style.visibility = small ? 'visible' : ''; $('mini').style.top = name + 'px';
 }
 addEventListener('scroll', head, {passive: true}); addEventListener('resize', () => { fit(); head() });
@@ -86,26 +95,43 @@ async function get(url) {
 const why = e => e.status === 429 ? 'Zdroj počasia hlási vyčerpaný limit. Skús to neskôr alebo cez mobilné dáta.' : 'Počasie sa nepodarilo načítať. Skontroluj internet a skús to znova.';
 
 // Saved weather counts as fresh for 10 minutes, but not when an older version saved it without what this one needs
-const fresh = d => !!d && !d.moved && Date.now() - d.at < 6e5 && ['relative_humidity_2m', 'precipitation_probability', 'visibility'].every(k => KEYS.some(m => d.multi.hourly[k + '_' + m]));
+const fresh = d => !!d && !d.moved && Date.now() - d.at < 6e5 && d.more !== undefined && ['relative_humidity_2m', 'precipitation_probability', 'visibility'].every(k => KEYS.some(m => d.multi.hourly[k + '_' + m]));
+// One request at a time for a place, whoever asks. The first is the forecast; the last two are extras, so the page does without them when they fail.
+const coming = {};
+function pull(p) {
+  const base = API + `latitude=${p.lat}&longitude=${p.lon}`;
+  return coming[id(p)] ??= Promise.all([
+    get(base + `&forecast_days=10&models=${KEYS}&hourly=temperature_2m,relative_humidity_2m,weather_code,precipitation,precipitation_probability,snowfall,wind_speed_10m,wind_gusts_10m,visibility&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,snowfall_sum`),
+    get(base + '&forecast_days=10&current=relative_humidity_2m,dew_point_2m,visibility,wind_direction_10m,pressure_msl&hourly=precipitation_probability,is_day,pressure_msl&daily=sunrise,sunset,uv_index_max'),
+    get(base + '&forecast_days=10&hourly=uv_index,wind_direction_10m&minutely_15=precipitation,snowfall&forecast_minutely_15=12').catch(() => null),
+    get(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat.toFixed(2)}&longitude=${p.lon.toFixed(2)}&current=european_aqi`).catch(() => null)
+  ]).then(([multi, best, more, air]) => {
+    const d = cache[id(p)] = {at: Date.now(), multi, best, more, air: air?.current?.european_aqi ?? null};
+    // The chess app shares this storage, so save only the latest places
+    store('cache', Object.fromEntries(Object.entries(cache).sort((a, b) => b[1].at - a[1].at).slice(0, 6)));
+    return d;
+  }).finally(() => { delete coming[id(p)] });
+}
+// The weather of the places beside this one, so that a swipe shows it at once
+let ahead;
+function near() {
+  clearTimeout(ahead);
+  ahead = setTimeout(() => { if (!document.hidden) for (const p of [all()[at + 1], all()[at - 1]]) if (p) { Warn.look(p).catch(() => {}); if (!fresh(cache[id(p)])) pull(p).catch(() => {}) } }, 1200);
+}
 let tried = 0;
-async function load(force) {
-  const my = ++run, p = here(), old = cache[id(p)]; pick = null;
-  $('mine').hidden = !p.me || p.name === ME; $('name').textContent = p.name; dots(); Warn.draw(p);
+// peek: the page of a place the finger is just pulling in, from saved weather only
+async function load(force, peek) {
+  const my = ++run, p = here(), old = cache[id(p)];
+  $('mine').hidden = !p.me || p.name === ME; $('name').textContent = p.name; dots(); Warn.draw(p, peek);
   if (!(old && draw(old))) { $('main').hidden = true; shown = null; for (const x of ['mini', 'temp', 'cond', 'range', 'trust', 'when']) $(x).textContent = '' }
   $('msg').textContent = ''; root.classList.remove('boot'); fit(); head();
-  if (shown && !force && fresh(old)) return;
+  if (peek) { if (!shown) $('msg').textContent = 'Načítavam počasie…'; return }
+  if (shown && !force && fresh(old)) return near();
   tried = Date.now();
   if (!shown) $('msg').textContent = 'Načítavam počasie…';
-  const base = API + `latitude=${p.lat}&longitude=${p.lon}&forecast_days=10`;
   try {
-    const [multi, best, air] = await Promise.all([
-      get(base + `&models=${KEYS}&hourly=temperature_2m,relative_humidity_2m,weather_code,precipitation,precipitation_probability,snowfall,wind_speed_10m,wind_gusts_10m,visibility&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_sum,snowfall_sum`),
-      get(base + '&current=relative_humidity_2m,dew_point_2m,visibility,wind_direction_10m,pressure_msl&hourly=precipitation_probability,is_day,pressure_msl&daily=sunrise,sunset,uv_index_max'),
-      get(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat.toFixed(2)}&longitude=${p.lon.toFixed(2)}&current=european_aqi`).catch(() => null)]);
-    // The chess app shares this storage, so keep only the latest places
-    cache[id(p)] = {at: Date.now(), multi, best, air: air?.current?.european_aqi ?? null};
-    cache = Object.fromEntries(Object.entries(cache).sort((a, b) => b[1].at - a[1].at).slice(0, 6)); store('cache', cache);
-    if (my === run) { $('msg').textContent = draw(cache[id(p)]) ? '' : 'Zdroj poslal neúplné dáta. Skús to neskôr.'; head() }
+    const d = await pull(p);
+    if (my === run) { $('msg').textContent = draw(d) ? '' : 'Zdroj poslal neúplné dáta. Skús to neskôr.'; head(); near() }
   } catch (e) {
     if (my === run) $('msg').textContent = shown ? 'Nové dáta sa nepodarilo načítať, vidíš posledné uložené.' : why(e);
   }
@@ -120,6 +146,8 @@ const feels = (t, v, h) => {
   const p = v ** .16, chill = v < 5 ? t + (-1.59 + .1345 * t) / 5 * v : 13.12 + .6215 * t - 11.37 * p + .3965 * t * p;
   return t + Math.min(0, chill - t) * Math.min(1, (15 - t) / 5);
 };
+
+const dewpoint = (t, h) => { const m = Math.log(Math.max(h, 1) / 100) + 17.625 * t / (243.04 + t); return 243.04 * m / (17.625 - m) };
 
 // What both the main page and the list show, so their numbers always match
 function basics({hourly: H, daily: D, utc_offset_seconds: off}, day) {
@@ -138,21 +166,33 @@ function basics({hourly: H, daily: D, utc_offset_seconds: off}, day) {
 }
 const theme = (c, day) => day ? kind(c) : c <= 2 ? 'night' : 'dull';
 
+// The sky of the shown weather. Another one comes slowly over the old one.
+let look = '';
+function air() {
+  const {code, day} = shown.b, k = kind(code), cls = theme(code, day), was = $('sky'), change = look && look !== cls && !calm.matches && !root.dataset.view;
+  if (change) {
+    const old = was.cloneNode(true), fx = old.firstChild; old.className = 'old'; old.style.background = getComputedStyle(was).background;
+    fx.width = $('fx').width; fx.height = $('fx').height; if (fx.width) fx.getContext('2d').drawImage($('fx'), 0, 0);
+    document.querySelectorAll('#sky.old').forEach(e => e.remove()); was.after(old); old.animate([{opacity: 1}, {opacity: 0}], 700).onfinish = () => old.remove();
+  }
+  root.className = look = cls;
+  Sky({stars: !day && code <= 2, sun: day && code <= 2, night: !day, clouds: code == null || code <= 1 ? 0 : code === 2 ? 5 : 11, wet: k === 'rain' ? 'rain' : k === 'snow' ? 'snow' : ''});
+  store('look', [cls, getComputedStyle(root).getPropertyValue('--a').trim()]); bar();
+  dispatchEvent(new Event('weather'));
+}
 function draw(d) {
   const {multi: {hourly: H, daily: D}, best: {current: C, hourly: BH, daily: BD}} = d, b = basics(d.multi, BH.is_day);
   if (!b) return false;
   shown = {d, b};
-  const {t, i, code, day} = b, k = kind(code);
-  root.className = theme(code, day);
-  Sky({stars: !day && code <= 2, sun: day && code <= 2, night: !day, clouds: code == null || code <= 1 ? 0 : code === 2 ? 5 : 11, wet: k === 'rain' ? 'rain' : k === 'snow' ? 'snow' : ''});
-  store('look', [root.className, getComputedStyle(root).getPropertyValue('--a').trim()]); bar();
+  const {t, i, code, day} = b;
+  if (!held) air();
   $('temp').textContent = deg(b.temp); $('cond').textContent = text(code, day);
   $('range').textContent = `Max\u00a0${deg(b.hi)}\u2002Min\u00a0${deg(b.lo)}`;
   const known = most(b.temps);
   $('trust').textContent = `${agree(b.temps)[1]}: ${[...new Set([known[0], known.at(-1)].map(deg))].join('\u00a0až\u00a0')}`;
   $('mini').textContent = `${deg(b.temp)} | ${text(code, day)}`;
   $('main').hidden = false;
-  forecast();
+  forecast(); soon();
 
   const wind = med(H, 'wind_speed_10m', i), gust = med(H, 'wind_gusts_10m', i), from = C.wind_direction_10m, uv = BD.uv_index_max[t], aqi = d.air;
   const side = from == null ? '–' : ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'][Math.round(from / 45) % 8];
@@ -164,22 +204,25 @@ function draw(d) {
   const wet = amount(fall(D, t, '_sum')), nx = D.time.findIndex((_, j) => j > t && med(D, 'precipitation_sum', j) >= .5);
   // Not every model gives the visibility and they differ a lot, so take the middle one here too
   const far = median([...vals(H, 'visibility', i), C.visibility]), vis = far == null ? null : far / 1000, feel = b.feel, diff = feel == null ? 0 : Math.round(feel) - Math.round(b.temp);
-  // The dew point belongs to the shown temperature and humidity (Magnus formula)
-  const hum = b.hum ?? C.relative_humidity_2m, m = hum == null ? null : Math.log(Math.max(hum, 1) / 100) + 17.625 * b.temp / (243.04 + b.temp), dew = m == null ? null : 243.04 * m / (17.625 - m);
-  const tile = (h, body, foot = '', w = '') => `<section class="tile ${w}"><h2>${h}</h2>${body}${foot && `<p>${foot}</p>`}</section>`, big = x => `<b>${x}</b>`;
+  // The dew point belongs to the shown temperature and humidity (Magnus formula, dewpoint)
+  const hum = b.hum ?? C.relative_humidity_2m, dew = hum == null ? null : dewpoint(b.temp, hum);
+  const tile = (h, body, foot = '', w = '', m = '') => `<section class="tile ${w}" ${m && `data-metric="${m}" role="button" tabindex="0"`}><h2>${h}</h2>${body}${foot && `<p>${foot}</p>`}</section>`, big = x => `<b>${x}</b>`;
   const sun = tile('Slnko', big(hm(light ? down : up)) + `<strong>${light ? 'Západ' : 'Východ'}</strong><svg viewBox="0 0 130 58" width="130" height="58" aria-hidden="true"><path d="M13 48A52 40 0 0 1 117 48" fill="none" stroke="#fff6" stroke-width="2.500" stroke-dasharray="2 4"/><path d="M2 48h126" stroke="#fff5"/>${light ? `<circle cx="${(65 + 52 * Math.cos(a)).toFixed(1)}" cy="${(48 - 40 * Math.sin(a)).toFixed(1)}" r="6.500" fill="#ffd34d"/>` : ''}</svg>`, light ? `Východ ${hm(up)}` : `Západ ${hm(down)}`);
-  put($('tiles'), tile('Vietor', `<div class="split"><dl><div><dt>Rýchlosť</dt><dd>${num(wind)} km/h</dd></div><div><dt>Nárazy</dt><dd>${num(gust)} km/h</dd></div><div><dt>Odkiaľ</dt><dd>${from == null ? '' : num(from) + '° '}${side}</dd></div></dl><div>${compass}</div></div>`, '', 'w')
-    + tile('Pocitovo', big(deg(feel)), diff < -1 ? 'Vietor to robí chladnejším.' : diff > 1 ? 'Vlhkosť to robí teplejším.' : 'Podobne ako skutočná teplota.')
-    + tile('Zrážky dnes', big(wet[0]) + `<strong>${wet[1]}</strong>`, nx < 0 ? 'V ďalších dňoch sa zrážky nečakajú.' : `Ďalšie: ${nx === t + 1 ? 'zajtra' : dayName(D.time[nx], {weekday: 'long'})}, ${amount(fall(D, nx, '_sum'))[0]}.`));
-  put($('tiles2'), (aqi == null ? '' : tile('Kvalita ovzdušia', big(num(aqi)) + `<strong>${aqi <= 20 ? 'Dobrá' : aqi <= 40 ? 'Prijateľná' : aqi <= 60 ? 'Stredná' : aqi <= 80 ? 'Zlá' : aqi <= 100 ? 'Veľmi zlá' : 'Extrémne zlá'}</strong><div class="scale"><u style="left:${clamp(aqi, 1, 99)}%"></u></div>`, 'Európsky index, menej je lepšie.', 'w'))
-    + tile('UV index', big(num(uv)) + `<strong>${uv == null ? '' : uv < 3 ? 'Nízky' : uv < 6 ? 'Stredný' : uv < 8 ? 'Vysoký' : 'Veľmi vysoký'}</strong><div class="scale"><u style="left:${clamp((uv ?? 0) * 9, 1, 99)}%"></u></div>`, 'Dnešné maximum.')
-    + tile('Viditeľnosť', big(vis == null ? '–' : num(vis, vis < 10 ? 1 : 0) + ' km'), vis == null ? '' : vis >= 20 ? 'Výborný výhľad.' : vis >= 5 ? 'Dobrý výhľad.' : vis >= 1 ? 'Zhoršený výhľad.' : 'Hmla, pozor na ceste.')
-    + tile('Vlhkosť', big(num(hum) + ' %'), `Rosný bod je teraz ${deg(dew)}.`)
-    + tile('Tlak', gauge) + sun + moon(tile));
+  const rowsOf = (l, pic) => `<div class="split"><dl>${l.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div>${pic}</div></div>`;
+  put($('tiles'), (aqi == null ? '' : tile('Kvalita ovzdušia', big(num(aqi)) + `<strong>${aqi <= 20 ? 'Dobrá' : aqi <= 40 ? 'Prijateľná' : aqi <= 60 ? 'Stredná' : aqi <= 80 ? 'Zlá' : aqi <= 100 ? 'Veľmi zlá' : 'Extrémne zlá'}</strong><div class="scale"><u style="left:${clamp(aqi, 1, 99)}%"></u></div>`, 'Európsky index, menej je lepšie.', 'w'))
+    + tile('Vietor', rowsOf([['Rýchlosť', num(wind) + ' km/h'], ['Nárazy', num(gust) + ' km/h'], ['Odkiaľ', (from == null ? '' : num(from) + '° ') + side]], compass), '', 'w', 'wind')
+    + moon(tile, rowsOf) + sun
+    + tile('UV index', big(num(uv)) + `<strong>${uv == null ? '' : uv < 3 ? 'Nízky' : uv < 6 ? 'Stredný' : uv < 8 ? 'Vysoký' : 'Veľmi vysoký'}</strong><div class="scale"><u style="left:${clamp((uv ?? 0) * 9, 1, 99)}%"></u></div>`, 'Dnešné maximum.', '', 'uv')
+    + tile('Pocitovo', big(deg(feel)), diff < -1 ? 'Vietor to robí chladnejším.' : diff > 1 ? 'Vlhkosť to robí teplejším.' : 'Podobne ako skutočná teplota.', '', 'cond')
+    + tile('Zrážky dnes', big(wet[0]) + `<strong>${wet[1]}</strong>`, nx < 0 ? 'V ďalších dňoch sa zrážky nečakajú.' : `Ďalšie: ${nx === t + 1 ? 'zajtra' : dayName(D.time[nx], {weekday: 'long'})}, ${amount(fall(D, nx, '_sum'))[0]}.`, '', 'rain')
+    + tile('Viditeľnosť', big(vis == null ? '–' : num(vis, vis < 10 ? 1 : 0) + ' km'), vis == null ? '' : vis >= 20 ? 'Výborný výhľad.' : vis >= 5 ? 'Dobrý výhľad.' : vis >= 1 ? 'Zhoršený výhľad.' : 'Hmla, pozor na ceste.', '', 'vis')
+    + tile('Vlhkosť', big(num(hum) + ' %'), `Rosný bod je teraz ${deg(dew)}.`, '', 'hum')
+    + tile('Tlak', rowsOf([['Teraz', num(press) + ' hPa'], ['Pred 3 hodinami', num(was) + ' hPa'], ['Vývoj', trend || '–']], gauge), '', 'w', 'press'));
 
   put($('models'), KEYS.map(m => { const v = x => D[x + '_' + m]?.[t], r = v('precipitation_sum'); return `<tr><td>${MODELS[m]}</td><td>${deg(v('temperature_2m_min'))}</td><td>${deg(v('temperature_2m_max'))}</td><td>${num(r, 1)}${r == null ? '' : ' mm'}</td></tr>` }).join(''));
   const high = d.multi.elevation;
   $('when').textContent = `Predpoveď načítaná ${clock(d.at)}${high == null ? '' : ` pre nadmorskú výšku ${Math.round(high)}\u00a0m`}.`;
+  Detail.draw();
   return true;
 }
 // Rain or snow? As more models have it. A model has snow when that is most of its water (7 cm of snow are 10 mm), because its code says snow
@@ -189,6 +232,8 @@ const snows = (mm, cm, codes, temp) => {
   const n = sum(mm.map((x, k) => x > 0 && cm[k] != null ? cm[k] / .7 >= x / 2 ? 1 : -1 : 0)) || sum(codes.map(c => (kind(c) === 'snow') - (kind(c) === 'rain')));
   return n ? n > 0 : temp <= 1;
 };
+// The median of the models that give a chance
+const odds = (H, BH, j) => { const p = med(H, 'precipitation_probability', j) ?? BH.precipitation_probability[j]; return p == null ? null : Math.round(p) };
 // How much falls in an hour, or with '_sum' in a day
 const fall = (o, j, s = '') => ({mm: med(o, 'precipitation' + s, j), cm: med(o, 'snowfall' + s, j), snow: snows(vals(o, 'precipitation' + s, j), vals(o, 'snowfall' + s, j), vals(o, 'weather_code', j), med(o, 'temperature_2m' + (s && '_max'), j))});
 // Snow in centimetres, rain in millimetres
@@ -203,32 +248,32 @@ function phase(ms) {
   const s = x => Math.sin(x * Math.PI / 180), c = (ms / 864e5 + 2440587.5 - 2451545) / 36525, D = 297.8502 + 445267.1114 * c, M = 357.5291 + 35999.0503 * c, m = 134.9634 + 477198.8675 * c;
   return ((D + 6.289 * s(m) - 2.1 * s(M) + 1.274 * s(2 * D - m) + .658 * s(2 * D) + .214 * s(2 * m) + .11 * s(D)) / 360 % 1 + 1) % 1;
 }
-function moon(tile) {
+function moon(tile, rowsOf) {
   const M = 29.53, H = 36e5, a = phase(Date.now()), lit = (1 - Math.cos(a * 2 * Math.PI)) / 2, today = new Date().setHours(0, 0, 0, 0);
   let t = today; while (!(phase(t) < .5 && phase(t + H) >= .5)) t += H;
   const full = Math.round((new Date(t).setHours(0, 0, 0, 0) - today) / 864e5);
   const n = ['Nov', 'Dorastajúci kosáčik', 'Prvá štvrť', 'Dorastajúci Mesiac', 'Spln', 'Ubúdajúci Mesiac', 'Posledná štvrť', 'Ubúdajúci kosáčik'][[0, .25, .5, .75, 1].some(q => Math.abs(a - q) * M < 1) ? Math.round(a * 4) % 4 * 2 : Math.floor(a * 4) * 2 + 1];
   // Half circle on the lit side, closed by the ellipse of the shadow edge
   const rx = Math.abs(Math.cos(a * 2 * Math.PI)) * 34, up = a < .5;
-  const shape = `<svg viewBox="0 0 76 76" width="76" height="76" aria-hidden="true" style="margin:4px 0"><circle cx="38" cy="38" r="34" fill="#0004"/><path d="M38 4A34 34 0 0 ${up ? 1 : 0} 38 72A${rx} 34 0 0 ${up === lit > .5 ? 1 : 0} 38 4z" fill="#eceaf2"/></svg>`;
-  return tile('Mesiac', shape + `<strong>${n}</strong>`, `Osvetlené ${Math.round(lit * 100)} %. ${full ? `Spln o ${full} ${full === 1 ? 'deň' : full < 5 ? 'dni' : 'dní'}.` : 'Dnes je spln.'}`);
+  const shape = `<svg viewBox="0 0 76 76" width="112" height="112" aria-hidden="true" style="margin:6px"><circle cx="38" cy="38" r="34" fill="#0004"/><path d="M38 4A34 34 0 0 ${up ? 1 : 0} 38 72A${rx} 34 0 0 ${up === lit > .5 ? 1 : 0} 38 4z" fill="#eceaf2"/></svg>`;
+  return tile(n, rowsOf([['Osvetlené', Math.round(lit * 100) + ' %'], ['Najbližší spln', full ? `o ${full} ${full === 1 ? 'deň' : full < 5 ? 'dni' : 'dní'}` : 'dnes']], shape), '', 'w');
 }
 
 function forecast() {
-  const {d: {multi: {hourly: H, daily: D}, best: {hourly: BH, daily: BD}}, b} = shown, {t, i} = b, from = pick == null ? i : D.time.length && pick * 24;
+  const {d: {multi: {hourly: H, daily: D}, best: {hourly: BH, daily: BD}}, b} = shown, {t, i} = b, from = i;
   // The same over more hours, model by model
   const rows = (k, a, z) => [...Array(z - a)].map((_, n) => vals(H, k, a + n)), total = (...x) => rows(...x).reduce((s, r) => s.map((v, m) => r[m] == null ? v : (v ?? 0) + r[m]));
   const snowIn = (a, z, temp) => snows(total('precipitation', a, z), total('snowfall', a, z), rows('weather_code', a, z).flat(), temp), wet = snowIn(i, i + 24, b.temp);
   put($('tabs'), [['temp', 'Teplota', icon(2, 1, 25)], ['rain', 'Zrážky', svg(wet ? FLAKE : DROP, 21)], ['wind', 'Vietor', svg(WIND, 22)]].map(([k, l, s]) => `<button data-tab="${k}" aria-label="${l}" aria-pressed="${k === tab}">${s}</button>`).join(''));
-  $('ttl').textContent = pick == null ? {temp: 'Najbližších 24 hodín', rain: 'Zrážky', wind: 'Vietor'}[tab] : pick === t ? 'Dnes' : dayName(D.time[pick], {weekday: 'long', day: 'numeric', month: 'numeric'});
+  $('ttl').textContent = {temp: 'Najbližších 24 hodín', rain: 'Zrážky', wind: 'Vietor'}[tab];
   $('sub').textContent = {temp: 'Teplota a šanca zrážok', rain: 'Množstvo a šanca', wind: 'Rýchlosť a nárazy, km/h'}[tab];
-  // The median of the models that give a chance; a day has the highest chance of its hours, so both always match
-  const chance = j => { const p = med(H, 'precipitation_probability', j) ?? BH.precipitation_probability[j]; return p == null ? null : Math.round(p) };
+  // A day has the highest chance of its hours, so both always match
+  const chance = j => odds(H, BH, j);
   const peak = (a, z) => { const x = [...Array(z - a)].map((_, n) => chance(a + n)).filter(x => x != null); return x.length ? Math.max(...x) : null };
   const ch = x => x == null ? '' : x + ' %', pct = p => `<span class="p${p >= 10 ? '' : ' no'}">${ch(p)}</span>`;
   put($('hours'), H.time.slice(from, from + 24).map((h, n) => {
     const j = from + n, now = j === i, p = chance(j), f = fall(H, j), wet = p >= 10;
-    const cell = (l, b) => `<div class="h"><span>${l}</span>${b}</div>`, l = now ? 'Teraz' : +h.slice(11, 13);
+    const cell = (l, b) => `<div class="h" data-k="${Math.floor(j / 24)}"><span>${l}</span>${b}</div>`, l = now ? 'Teraz' : +h.slice(11, 13);
     if (tab === 'rain') return cell(l, `<span class="col"><i class="${f.snow ? 'sn' : ''}" style="height:${f.mm >= .05 ? clamp(Math.sqrt(f.mm / 6) * 100, 8, 100) : 0}%"></i></span><small>${f.mm >= .05 ? amount(f)[0] : '0 mm'}</small>${pct(p)}`);
     if (tab === 'wind') return cell(l, `<span class="fast">${num(med(H, 'wind_speed_10m', j))}</span><small>nárazy</small><span>${num(med(H, 'wind_gusts_10m', j))}</span>`);
     // Sunrise and sunset stand between the hours, as in Apple's app. An hour without rain has its icon in the middle.
@@ -242,7 +287,7 @@ function forecast() {
   // Today shows what is still to come, not the snow that fell in the morning
   const left = rows('weather_code', i, (t + 1) * 24);
   put($('days'), js.map(j => {
-    const start = c => `<button class="d ${c}" data-day="${j}" aria-pressed="${j === pick}"><span>${j === t ? 'Dnes' : dayName(D.time[j])}</span>`, p = peak(j === t ? i : j * 24, (j + 1) * 24);
+    const start = c => `<button class="d ${c}" data-day="${j}" aria-haspopup="dialog"><span>${j === t ? 'Dnes' : dayName(D.time[j])}</span>`, p = peak(j === t ? i : j * 24, (j + 1) * 24);
     if (tab === 'temp') {
       const c = j === t ? sight(middle(left.map(middle)), p, snowIn(i, (t + 1) * 24, hi(j))) : sight(middle(vals(D, 'weather_code', j)), p, fall(D, j, '_sum').snow), sun = j !== t || left.some((_, n) => BH.is_day[i + n]);
       const [cls, label] = agree(vals(D, 'temperature_2m_max', j), vals(D, 'temperature_2m_min', j));
@@ -255,21 +300,74 @@ function forecast() {
     const s = hrs('wind_speed_10m', j), g = hrs('wind_gusts_10m', j), xy = a => a.map((v, n) => `${(n * 108 / 23).toFixed(1)} ${(30 - v / top * 28).toFixed(1)}`);
     return start('wi') + `<svg viewBox="0 0 108 32" width="108" height="32" aria-hidden="true"><path d="M${xy(g).join('L')}L${xy(s).reverse().join('L')}z" fill="#3ed6c64d"/><path d="M${xy(s).join('L')}" fill="none" stroke="#3ed6c6" stroke-width="2.500" stroke-linejoin="round"/></svg><span class="r">${num(Math.min(...s))} – ${num(Math.max(...g))} <span class="u">km/h</span></span></button>`;
   }).join(''));
-  $('dayhint').textContent = 'Ťukni na deň pre jeho hodiny. ' + {temp: 'Bodka: zelená znamená, že sa modely zhodujú, žltá, že sa líšia o 3 až 6 stupňov, červená o viac.' + ($('days').querySelector('.dot:not(.good,.mid,.bad)') ? ' Prázdna: modelov je málo.' : ''), rain: 'Stĺpce sú po dvoch hodinách.', wind: 'Čiara je vietor, plocha nárazy.'}[tab];
+  $('dayhint').textContent = 'Ťukni na deň pre podrobnosti. ' + {temp: 'Bodka: zelená znamená, že sa modely zhodujú, žltá, že sa líšia o 3 až 6 stupňov, červená o viac.' + ($('days').querySelector('.dot:not(.good,.mid,.bad)') ? ' Prázdna: modelov je málo.' : ''), rain: 'Stĺpce sú po dvoch hodinách.', wind: 'Čiara je vietor, plocha nárazy.'}[tab];
 }
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; forecast(); $('tabs').querySelector(`[data-tab=${tab}]`).focus({preventScroll: true}) } };
-$('days').onclick = e => { const b = e.target.closest('.d'); if (!b) return; const j = +b.dataset.day; pick = pick === j ? null : j; forecast(); $('hours').scrollLeft = 0; const c = $('hours').parentNode; if (pick != null && c.getBoundingClientRect().top < parseFloat(getComputedStyle(c).scrollMarginTop)) c.scrollIntoView({behavior: 'smooth'}) };
+const WHAT = {temp: 'cond', rain: 'rain', wind: 'wind'}, detail = (j, m) => Detail.open(shown?.d.multi.daily.time[j], m);
+$('days').onclick = e => { const b = e.target.closest('.d'); if (b) detail(+b.dataset.day, WHAT[tab]) };
+$('hours').onclick = e => { const b = e.target.closest('.h'); if (b) detail(+b.dataset.k, WHAT[tab]) };
+$('tiles').onclick = e => { const b = e.target.closest('[data-metric]'); if (b && shown) detail(shown.b.t, b.dataset.metric) };
+$('tiles').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.metric) { e.preventDefault(); e.target.click() } };
+
+// Rain or snow in the next hour, from the forecast in steps of 15 minutes. The card is there only when something falls.
+function soon() {
+  const {d: {more, multi}, b} = shown, m = more?.minutely_15, now = new Date(Date.now() + multi.utc_offset_seconds * 1000).toISOString().slice(0, 16);
+  const k = m?.time?.findIndex(x => x > now) ?? -1, mm = k < 0 ? [] : m.precipitation.slice(k, k + 5).map(x => x ?? 0), wet = x => x >= .1;
+  if (mm.length < 5 || !mm.slice(0, 4).some(wet)) return $('soon').hidden = true;
+  const left = (Date.parse(m.time[k] + 'Z') - Date.parse(now + 'Z')) / 6e4, cm = sum(m.snowfall.slice(k, k + 5).map(x => x ?? 0)), snow = cm / .7 >= sum(mm) / 2, name = snow ? 'Sneženie' : 'Dážď', on = wet(mm[0]);
+  const turn = mm.findIndex(x => wet(x) !== on), wait = Math.max(5, Math.round((left + (turn - 1) * 15) / 5) * 5);
+  // A quarter of an hour is the step of the source, so the time is only about right
+  $('soont').textContent = on ? turn > 0 && wait < 60 ? `${name} končí` : name : `${name} sa blíži`;
+  $('soons').textContent = on ? turn > 0 && wait < 60 ? `Prestane asi o ${wait} min.` : 'Potrvá aj najbližšiu hodinu.' : `Začne asi o ${wait} min.`;
+  put($('soonp'), `<svg viewBox="0 0 340 58" width="100%" aria-hidden="true">${[...Array(60)].map((_, n) => { const v = mm[clamp(Math.floor((n - left) / 15) + 1, 0, 4)] * 4, h = v < .4 ? 2 : clamp(Math.sqrt(v / 8) * 36, 5, 36); return `<rect x="${n * 5.66 + 1}" y="${38 - h}" width="3" height="${h}" rx="1.500" fill="${v < .4 ? '#fff3' : snow ? '#fff' : '#6fd0ff'}"/>` }).join('')}${[0, 10, 20, 30, 40, 50].map(n => `<text x="${n * 5.66 + 1}" y="54">${n ? n + ' min' : 'Teraz'}</text>`).join('')}</svg>`);
+  $('soon').hidden = false;
+}
 
 function dots() { $('dots').hidden = all().length < 2; put($('dots'), all().map((p, i) => p.me ? `<span class="me ${i === at ? 'on' : ''}">${svg(ARROW, 13)}</span>` : `<i class="${i === at ? 'on' : ''}"></i>`).join('')) }
-function go(n) {
-  if (n < 0 || n >= all().length || n === at) return;
-  $('page').className = ''; void $('page').offsetWidth; $('page').className = n > at ? 'l' : 'r';
-  at = n; scrollTo(0, 0); load();
+// Swiping between places. The page of the neighbour comes in beside the present one, of which a still copy (the ghost) goes away.
+// The sky changes only when the new place stays.
+let held = false, drag = null, ghost = null;
+function start(n) {
+  ghost = document.createElement('div'); ghost.id = 'ghost'; ghost.inert = true; ghost.append($('roof').cloneNode(true), $('page').cloneNode(true));
+  const y = scrollY, x = $('hours').scrollLeft; $('page').after(ghost); ghost.scrollTop = y; ghost.querySelector('#hours').scrollLeft = x;
+  drag = {from: at, y, x, dir: n > at ? 1 : -1, w: innerWidth}; held = true; at = n; $('hours').scrollLeft = 0; $('mini-map').style.opacity = 0; scrollTo(0, 0); load(false, true); move(0);
 }
-let sx = 0, sy = 0, swipe = false;
-$('page').addEventListener('touchstart', e => { swipe = e.touches.length === 1 && !e.target.closest('#hours'); sx = e.touches[0].clientX; sy = e.touches[0].clientY }, {passive: true});
-// The edges of the screen belong to the browser's own back gesture
-$('page').addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (swipe && sx > 24 && sx < innerWidth - 24 && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) go(at + (dx < 0 ? 1 : -1)) }, {passive: true});
+function move(dx) { ghost.style.transform = `translateX(${dx}px)`; $('page').style.transform = `translateX(${dx + drag.dir * drag.w}px)` }
+// Ends a swipe at once, wherever it is
+function settle() {
+  if (!ghost) return; clearTimeout(drag.timer);
+  const {from, y, x, back} = drag;
+  if (back) { at = from; load(false, true); scrollTo(0, y); $('hours').scrollLeft = x; $('mini-map').style.opacity = '' }
+  $('page').style.transform = $('page').style.transition = ''; ghost.remove(); ghost = drag = null; held = false;
+  if (back && shown) return; if (shown) air(); head(); load();
+}
+function finish(back) {
+  drag.back = back; if (calm.matches) return settle();
+  for (const e of [ghost, $('page')]) e.style.transition = 'transform .32s cubic-bezier(.2,.8,.3,1)';
+  void $('page').offsetWidth; move(back ? 0 : -drag.dir * drag.w); drag.timer = setTimeout(settle, 330);
+}
+function go(n) { settle(); if (n < 0 || n >= all().length || n === at) return; start(n); finish(false) }
+let sx = 0, sy = 0, way = '', trail = [];
+$('page').addEventListener('touchstart', e => {
+  settle(); sx = e.touches[0].clientX; sy = e.touches[0].clientY; trail = [];
+  // The edges of the screen belong to the browser's own back gesture
+  way = e.touches.length === 1 && !e.target.closest('#hours') && sx > 24 && sx < innerWidth - 24 ? '?' : '';
+}, {passive: true});
+$('page').addEventListener('touchmove', e => {
+  const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+  if (way === '?' && Math.hypot(dx, dy) > 6) { way = Math.abs(dx) > 1.2 * Math.abs(dy) && e.touches.length === 1 ? 'x' : ''; const n = at + (dx < 0 ? 1 : -1); if (way && all()[n]) start(n) }
+  if (way !== 'x') return;
+  e.preventDefault(); trail.push([Date.now(), dx]); trail = trail.slice(-6);
+  // Past the first and the last place the page gives way only a little
+  if (ghost) move(drag.dir > 0 ? clamp(dx, -drag.w, 0) : clamp(dx, 0, drag.w)); else $('page').style.transform = `translateX(${dx / 4}px)`;
+}, {passive: false});
+function lift(e) {
+  if (way !== 'x') return; way = '';
+  if (!ghost) { $('page').style.transition = 'transform .25s'; $('page').style.transform = ''; return setTimeout(() => { if (!ghost) $('page').style.transition = '' }, 260) }
+  const [t, x] = trail.at(-1), [t1, x1] = trail[0], speed = (x - x1) / Math.max(1, t - t1), to = -drag.dir;
+  finish(e.type === 'touchcancel' || !(speed * to > .3 || (x * to > drag.w * .4 && speed * to > -.2)));
+}
+for (const x of ['touchend', 'touchcancel']) $('page').addEventListener(x, lift, {passive: true});
 
 // The list of places
 let editing = false, sumRun = 0;
@@ -297,7 +395,7 @@ async function freshen(done) {
   const keep = new Set(all().map(id)); sums = Object.fromEntries(Object.entries(sums).filter(([k]) => keep.has(k))); store('sums', sums);
   if (my === sumRun) done();
 }
-function closeList() { $('q').blur(); $('results').innerHTML = ''; $('q').value = ''; asked++; view('') }
+function closeList() { settle(); $('q').blur(); $('results').innerHTML = ''; $('q').value = ''; asked++; view('') }
 $('openlist').onclick = openList;
 $('edit').onclick = () => { editing = !editing; cards(); if (!editing) dots() };
 $('cards').onclick = e => {
@@ -353,7 +451,7 @@ function locate(asking) {
     try { const r = await get(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${n.lat}&longitude=${n.lon}&localityLanguage=sk`); n.name = r.city || r.locality || n.name } catch {}
     // Removed from the list while we were looking
     if (!asking && !me && store('nome')) return;
-    const first = !me, cur = here(), busy = !!root.dataset.view, stay = !asking && (at > 0 || (first && busy));
+    settle(); const first = !me, cur = here(), busy = !!root.dataset.view, stay = !asking && (at > 0 || (first && busy));
     // A short way off the last weather is still nearly right, so it stays on screen until the new one comes
     if (me && id(me) !== id(n)) { const c = cache[id(me)]; if (c && km(me, n) < 5) cache[id(n)] ??= {...c, moved: true}; if (!places.some(p => id(p) === id(me))) delete cache[id(me)] }
     me = n; store('nome', null); if (first) places = places.filter(p => !p.def); save();
@@ -368,24 +466,26 @@ function locate(asking) {
 
 $('openmap').innerHTML = svg(line('M3 6.500l6-2.500 6 2.500 6-2.500v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20'), 23);
 document.addEventListener('touchstart', () => {}, {passive: true}); // lets iOS show a pressed button
+// An app does not zoom as a whole and has no menu under a held finger; the map zooms by itself
+document.addEventListener('gesturestart', e => { if (!e.target.closest('#radar')) e.preventDefault() }, {passive: false});
+document.addEventListener('contextmenu', e => { if (!e.target.closest('a,input')) e.preventDefault() });
 $('openlist').innerHTML = svg(line('M9 6h11M9 12h11M9 18h11M4.500 6v.01M4.500 12v.01M4.500 18v.01'), 23);
 
 for (const k of ['data', 'place']) try { delete localStorage['pocasie-' + k] } catch {}
 // Back in the app or back on the internet: new weather when the old one is out of date, else at least the present minute
 const wake = () => {
-  if (document.hidden) return; if (me) locate();
+  if (document.hidden) return; settle(); if (me) locate();
   const d = cache[id(here())]; if (fresh(d) && draw(d)) head(); else load();
   if (root.dataset.view === 'list') { cards(); Warn.list(); freshen(cards).catch(() => {}) }
 };
 document.addEventListener('visibilitychange', wake); addEventListener('online', wake);
-// An open app keeps up too: with every minute of the clock the numbers for now, after 10 minutes new weather, but not under the hands of someone
-// who looks at a chosen day. After a failure it waits 5 minutes.
+// An open app keeps up too: with every minute of the clock the numbers for now, after 10 minutes new weather. After a failure it waits 5 minutes.
 const minute = () => setTimeout(beat, 6e4 - Date.now() % 6e4 + 50);
 function beat() {
-  minute(); if (document.hidden || root.dataset.view === 'map') return;
+  minute(); if (document.hidden || ghost || root.dataset.view === 'map') return;
   if (root.dataset.view) return editing || cards();
   const d = cache[id(here())];
-  if (!fresh(d) && pick == null && Date.now() - tried > 3e5) load(); else { if (d && draw(d)) head(); Warn.draw(here()) }
+  if (!fresh(d) && Date.now() - tried > 3e5) load(); else { if (d && draw(d)) head(); Warn.draw(here()) }
 }
 minute();
 // Updates: the app only offers them, it never reloads by itself
@@ -424,7 +524,7 @@ $('upnow').onclick = async () => {
     $('upnow').disabled = false; $('newver').textContent = `Je tu nová verzia ${offered}`;
     return toast('Nová verzia ešte nie je celá stiahnutá. Skús to o chvíľu.');
   }
-  store('back', {t: Date.now(), from: VERSION, id: id(here()), me: !!here().me, y: root.dataset.view ? seen : scrollY, tab, pick, more: $('more').open, view: root.dataset.view ?? '', q: $('q').value});
+  store('back', {t: Date.now(), from: VERSION, id: id(here()), me: !!here().me, y: root.dataset.view ? seen : scrollY, tab, sheet: Detail.state, more: $('more').open, view: root.dataset.view ?? '', q: $('q').value});
   location.reload();
 };
 
@@ -436,8 +536,8 @@ load(); if (me || !store('nome')) locate();
 addEventListener('load', () => {
   if (returning) {
     $('more').open = back.more;
-    if (shown && back.pick != null) { pick = back.pick; forecast() }
     scrollTo(0, back.y);
+    if (back.sheet) Detail.open(back.sheet.date, back.sheet.metric);
     if (back.view === 'map') $('openmap').click();
     if (back.view === 'list') { openList(); if (back.q) { $('q').value = back.q; search() } }
     if (back.from < VERSION) toast(`Aplikácia sa aktualizovala na verziu ${VERSION}`);
