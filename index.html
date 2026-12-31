@@ -13,47 +13,56 @@
 <link rel="apple-touch-icon" href="ikona2-180.png">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<div id="update" role="status" hidden><span id="newver"></span><button id="upnow">Aktualizovať</button><button id="uplater">Neskôr</button></div>
 <div id="home">
-<div id="sky" aria-hidden="true"><canvas id="fx"></canvas></div>
-<div id="roof" aria-hidden="true"></div>
-<div id="page">
-  <section id="hero"><p id="mine" hidden>Moja poloha</p><h1 id="name"></h1><p id="mini" aria-hidden="true"></p><p id="temp"></p><p id="cond"></p><p id="range"></p><p id="trust"></p></section>
-  <div id="rest">
-  <p id="msg" role="status">Appka sa nenačítala celá. Skontroluj internet a otvor ju znova.</p>
-  <div id="warn"></div>
-  <main id="main" hidden>
-    <section class="card" id="soon" hidden><h2 id="soont"></h2><p id="soons"></p><div id="soonp"></div></section>
-    <section class="card">
-      <div class="top"><div><h2 id="ttl"></h2><p id="sub"></p></div>
-        <div id="tabs" role="group" aria-label="Čo zobraziť"></div></div>
-      <div id="hours" tabindex="0" aria-label="Predpoveď po hodinách"></div>
-    </section>
-    <section class="card"><div id="days"></div><p class="hint" id="dayhint"></p></section>
-    <section class="card" id="rainmap"><h2>Zrážky</h2><button id="mini-open" aria-label="Otvoriť mapu zrážok"><div id="mini-map" aria-hidden="true"></div><span id="mini-time"></span></button></section>
-    <div id="tiles" class="tiles"></div>
-    <details id="more"><summary class="card">Viac podrobností</summary>
-      <section class="card"><h2>Čo hovoria modely na dnes</h2><table><thead><tr><th>Model</th><th>Min</th><th>Max</th><th>Zrážky</th></tr></thead><tbody id="models"></tbody></table></section>
-      <p class="foot">Výstrahy zbiera MeteoAlarm od národných ústavov, na Slovensku od <a href="https://www.shmu.sk/sk/?page=987">SHMÚ</a>. Tu sa môžu ukázať neskôr. Rakúske sú naživo z <a href="https://warnungen.zamg.at/">GeoSphere Austria</a> (CC BY 4.0). Predpoveď na mape: model HARMONIE od <a href="https://www.dmi.dk/">DMI</a> cez Open-Meteo (CC BY 4.0). Radar: <a href="https://www.rainviewer.com/">RainViewer</a>. Ďalšie dni na mape: <a href="https://www.windy.com/">Windy</a>. Podklad mapy: Natural Earth, <a href="https://www.geonames.org/">GeoNames</a>. Názov polohy: <a href="https://www.bigdatacloud.com/">BigDataCloud</a>.</p>
-    </details>
-  </main>
-  <p class="foot"><span id="wnote"></span> <span id="when"></span><br>Zdroj: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), <a href="https://meteoalarm.org/">MeteoAlarm</a> · <button id="ver" title="Skontrolovať aktualizáciu"></button></p>
-  </div>
+  <div id="sky" aria-hidden="true"><i></i><i></i><canvas id="fx"></canvas></div>
+  <p id="fail" role="status">Appka sa nenačítala celá. Skontroluj internet a otvor ju znova.</p>
+  <!-- One page for every place, side by side. The browser itself moves them under the finger. -->
+  <div id="pages"></div>
+  <nav id="dock"><button id="openmap" class="glass" aria-label="Mapa zrážok"></button><div id="dots" class="glass" aria-hidden="true"></div><button id="openlist" class="glass" aria-label="Zoznam miest"></button></nav>
 </div>
-<nav id="dock"><button id="openmap" aria-label="Mapa zrážok"></button><div id="dots" aria-hidden="true"></div><button id="openlist" aria-label="Zoznam miest"></button></nav>
-</div>
-<dialog id="sheet" aria-labelledby="dtitle"><div id="dhead"><button id="dclose" aria-label="Zavrieť"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg></button><h2 id="dtitle"></h2></div><div id="dscroll"><div id="dbody"></div></div><div id="dlist" hidden></div></dialog>
-<p id="toast" role="status" hidden></p>
+<template id="place"><article class="page">
+  <header class="hero"><p class="mine" hidden>Moja poloha</p><h1 class="name"></h1><p class="mini" aria-hidden="true"></p><p class="temp"></p><p class="cond"></p><p class="range"></p><p class="trust"></p></header>
+  <div class="scroll" tabindex="-1"><div class="lead"></div><div class="rest">
+    <div class="msg" role="status"></div>
+    <div class="warn"></div>
+    <div class="main" hidden>
+      <section class="card soon" hidden><h2 class="stick soont"></h2><p class="soons"></p><div class="soonp"></div></section>
+      <section class="card">
+        <div class="top stick"><div><h2 class="ttl"></h2><p class="sub"></p></div><div class="tabs slide" role="group" aria-label="Čo zobraziť"></div></div>
+        <div class="hours" tabindex="0" aria-label="Predpoveď po hodinách"></div>
+      </section>
+      <section class="card"><h2 class="stick quiet dayst"></h2><div class="days"></div></section>
+      <section class="card rainmap"><h2 class="stick quiet">Zrážky</h2><button class="map" aria-label="Otvoriť mapu zrážok"></button></section>
+      <div class="tiles"></div>
+      <section class="card"><h2 class="stick quiet">Čo hovoria modely na dnes</h2><table><thead><tr><th>Model</th><th>Min</th><th>Max</th><th>Zrážky</th></tr></thead><tbody class="models"></tbody></table></section>
+    </div>
+    <footer class="foot"><p><span class="wnote"></span> <span class="when"></span></p><p class="about"><button data-page="zdroje">Zdroj: Open-Meteo, MeteoAlarm</button><button class="ver" title="Skontrolovať aktualizáciu"></button></p></footer>
+  </div></div>
+</article></template>
 <section id="list" hidden aria-label="Zoznam miest">
-  <div class="top"><h1>Počasie</h1><button id="edit" aria-pressed="false">Upraviť</button></div>
-  <form id="search" role="search"><input id="q" type="search" placeholder="Hľadať obec" aria-label="Hľadať obec" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"></form>
-  <p id="lmsg" role="status"></p><div id="results"></div><div id="cards"></div>
+  <div id="lscroll">
+    <h1 id="ltitle">Počasie</h1>
+    <form id="search" role="search"><label id="field"><input id="q" type="search" placeholder="Hľadať obec" aria-label="Hľadať obec" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"></label><button id="cancel" type="button" tabindex="-1">Zrušiť</button></form>
+    <p id="lmsg" role="status"></p><div id="results"></div><div id="cards"></div>
+  </div>
+  <div id="lbar"><p aria-hidden="true">Počasie</p><button id="edit" class="glass" aria-pressed="false">Upraviť</button></div>
 </section>
 <section id="map" hidden aria-label="Mapa zrážok">
-  <div id="radar"></div><div id="frame" hidden></div>
-  <div id="maptop"><button id="closemap" aria-label="Zavrieť mapu">×</button><div id="kinds" role="group" aria-label="Druh mapy"><button data-kind="radar" aria-pressed="true">Radar</button><button data-kind="windy" aria-pressed="false">Ďalšie dni</button></div><div id="side"><button id="center" aria-label="Späť na moje miesto"></button><button id="look" aria-label="Podrobná mapa" aria-pressed="false"></button></div></div>
-  <div id="play"><button id="run" aria-label="Prehrať radar"></button><div><p id="rtime" role="status">Načítavam radar…</p><input id="seek" type="range" min="0" max="0" value="0" aria-label="Čas radaru"><p id="ticks" hidden><span>Teraz</span></p><p id="legend">Slabé<i></i>Silné</p></div></div>
+  <div id="radar"></div>
+  <button id="closemap" class="glass" aria-label="Zavrieť mapu"></button>
+  <div id="kinds" class="glass slide" role="group" aria-label="Čo ukazuje mapa"><button data-kind="radar" aria-pressed="true">Radar</button><button data-kind="dni" aria-pressed="false">Ďalšie dni</button></div>
+  <div id="side" class="glass"><button id="center" aria-label="Späť na moje miesto"></button><button id="look" aria-label="Podrobná mapa" aria-pressed="false"></button></div>
+  <button id="credits" data-page="zdroje"></button>
+  <div id="play" class="glass">
+    <button id="run" aria-label="Prehrať"></button><p id="rtime" role="status">Načítavam radar…</p>
+    <div id="line"><input id="seek" type="range" min="0" max="0" value="0" aria-label="Čas na mape"><div id="ticks" aria-hidden="true"></div></div>
+    <p id="legend"><span>Slabé</span><i></i><span>Silné</span></p>
+  </div>
 </section>
+<!-- The window that comes from below: one day in detail, the warnings or the sources, see detail.js -->
+<dialog id="sheet" aria-labelledby="dtitle"><div id="shade"></div><div id="panel"><div id="dscroll"><div id="dbody"></div></div><div id="dhead"><button id="dclose" class="glass" aria-label="Zavrieť"></button><h2 id="dtitle"></h2></div><div id="dlist" hidden></div></div></dialog>
+<div id="update" role="status" hidden><span id="newver"></span><button id="upnow">Aktualizovať</button><button id="uplater">Neskôr</button></div>
+<p id="toast" role="status" hidden></p>
 <script src="sky.js"></script>
 <script src="warn.js"></script>
 <script src="detail.js"></script>

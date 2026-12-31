@@ -58,23 +58,27 @@ const Warn = (() => {
     const r = await check(p); if (r) store('warn', Object.fromEntries([[id(p), r], ...Object.entries(store('warn') ?? {}).filter(([k]) => k !== id(p))].slice(0, 8)));
     return r;
   }
-  const at = r => clock(r.at * 1000);
-  function show(r) {
-    const cards = r.w.map(x => `<details class="card w${x.l}"><summary>${svg(line('M12 4L2.500 20h19zM12 10v4.500M12 17.300v.01'), 24)}<span><b>${title(x)}</b><small>${x.od * 1000 > Date.now() ? `Od ${when(x.od)} do ${when(x.do)}` : `Platí teraz, do ${when(x.do)}`}</small></span></summary>${x.h ? `<p>${esc(x.h)}</p>` : ''}<details class="full"><summary>Celý text</summary>${[x.x, x.r, x.kto].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}</details></details>`);
-    put($('warn'), (cards[0] ?? '') + (cards.length > 1 ? `<details class="rest"><summary>Ďalšie výstrahy (${cards.length - 1})</summary>${cards.slice(1).join('')}</details>` : ''));
-    $('wnote').textContent = `${r.w.length ? 'Výstrahy' : 'Žiadne výstrahy pre túto oblasť,'} kontrolované ${at(r)}.`;
+  const at = r => clock(r.at * 1000), sign = () => svg(line('M12 4L2.500 20h19zM12 10v4.500M12 17.300v.01'), 24);
+  const span = x => x.od * 1000 > Date.now() ? `Od ${when(x.od)} do ${when(x.do)}` : `Platí teraz, do ${when(x.do)}`;
+  // On the page g only the strongest warning, short; a tap opens all of them
+  function show(g, r = known(g.p)) {
+    const x = r?.w[0], n = (r?.w.length ?? 0) - 1;
+    put(g.warn, x ? `<button class="card w${x.l}" data-page="vystrahy">${sign()}<span><b>${title(x)}</b><small>${span(x)}${n > 0 ? ` · ešte\u00a0${n}` : ''}</small></span>${svg(line('M9 5l7 7-7 7', 'currentColor', 2.2), 18).replace('<svg', '<svg class="go-on"')}</button>` : '');
+    if (r) g.wnote.textContent = `${x ? 'Výstrahy' : 'Žiadne výstrahy pre túto oblasť,'} kontrolované ${at(r)}.`;
+    return r;
   }
-  async function draw(p, peek) {
-    const mine = () => id(here()) === id(p), old = known(p);
-    if (old) show(old); else { put($('warn'), ''); $('wnote').textContent = 'Kontrolujem výstrahy…' }
-    if (peek) return;
+  async function draw(g) {
+    const p = g.p, mine = () => id(g.p) === id(p), old = show(g);
+    if (!old) g.wnote.textContent = 'Kontrolujem výstrahy…';
     try {
       const r = await look(p); if (!mine()) return;
-      if (r) show(r); else $('wnote').textContent = 'Pre túto krajinu výstrahy nemám.';
-    } catch { if (mine()) $('wnote').textContent = `Výstrahy sa teraz nepodarilo overiť${old ? `, posledná kontrola ${at(old)}` : ''}. Pozri ich priamo na SHMÚ alebo MeteoAlarm.` }
+      if (r) show(g, r); else g.wnote.textContent = 'Pre túto krajinu výstrahy nemám.';
+    } catch { if (mine()) g.wnote.textContent = `Výstrahy sa teraz nepodarilo overiť${old ? `, posledná kontrola ${at(old)}` : ''}. Pozri ich priamo na SHMÚ alebo MeteoAlarm.` }
   }
+  // Everything about the warnings of a place, for the window
+  const full = p => (known(p)?.w ?? []).map(x => `<section class="alarm w${x.l}"><h3>${sign()}${title(x)}</h3><p class="dsub">${span(x)}</p>${[x.h, x.x, x.r].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')}${x.kto ? `<p class="dsub">${esc(x.kto)}</p>` : ''}</section>`).join('') || '<p class="none">Žiadne výstrahy už neplatia.</p>';
   // The strongest warning on every card of the list
   const line1 = p => { const x = known(p)?.w[0]; return x ? `<small class="w${x.l}">⚠︎ ${title(x)}</small>` : '' };
   const list = () => all().forEach(p => look(p).then(() => { if (root.dataset.view === 'list') cards() }, () => {}));
-  return {draw, list, look, line: line1};
+  return {draw, show, full, list, look, line: line1};
 })();
