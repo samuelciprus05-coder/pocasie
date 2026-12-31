@@ -122,7 +122,8 @@ const Detail = (() => {
   function rise() {
     if (out) { out.forEach(a => a.cancel()); out = null } else if (box.open) return;
     panel.style.transform = shade.style.opacity = '';
-    if (!box.open) { box.showModal(); root.dataset.sheet = 1; bar() }
+    // The window itself takes the focus. iOS scrolls to a focused button, and while the panel is still below the screen that threw it too high
+    if (!box.open) { box.showModal(); box.focus({preventScroll: true}); root.dataset.sheet = 1; bar() }
     for (const a of [glide(panel, down('100%'), down('0'), 500), glide(shade, {opacity: 0}, {opacity: 1}, 350)]) a.finished.then(() => a.cancel(), () => {});
   }
   function open(day, what) {
