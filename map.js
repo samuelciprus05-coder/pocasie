@@ -25,9 +25,10 @@ const Radar = (() => {
   const picture = f => `${DATA}${f.dir}/${f.time}.${f.ext}`, ready = {};
   const fetched = f => ready[picture(f)] ??= new Promise((ok, no) => { const i = new Image(); i.onload = () => (i.decode?.() ?? Promise.resolve()).then(ok, ok); i.onerror = () => { delete ready[picture(f)]; no() }; i.src = picture(f) });
   // RainViewer has its own colours: read the strength out of them (dBZ, then mm/h) and give it the colours of this map
-  const MARKS = [[[15, 136, 221, 238], [20, 0, 163, 224], [25, 0, 119, 170], [30, 0, 85, 136], [34.9, 0, 70, 102]], [[35, 255, 238, 0], [40, 255, 170, 0], [45, 255, 68, 0], [50, 193, 0, 0]], [[55, 255, 170, 255], [65, 255, 255, 255]]], known = new Map();
+  const MARKS = [[[15, 136, 221, 238], [20, 0, 163, 224], [25, 0, 119, 170], [30, 0, 85, 136], [34.9, 0, 70, 102]], [[35, 255, 238, 0], [40, 255, 170, 0], [45, 255, 68, 0], [50, 193, 0, 0], [54, 93, 0, 0]], [[55, 255, 170, 255], [65, 255, 255, 255]]], known = new Map();
   function strength(r, g, b, a) {
     if (b > 250 && r < 200) return a < 255 ? 10 - (255 - a) / 12.7 : 15 + (159 - r) / 6.4; // snow
+    if (r > 250 && g < b && b < 240) return 10 + (182 - g) / 3.7; // rain with snow, pink
     if (a < 250) return a >= 100 ? 5 + (a - 100) / 10 : (a - 73) / 5.3;
     let best = 1e9, d = 0;
     for (const m of MARKS) for (let i = 1; i < m.length; i++) { const p = m[i - 1], q = m[i], v = [1, 2, 3].map(k => q[k] - p[k]), w = [r - p[1], g - p[2], b - p[3]], t = clamp((v[0] * w[0] + v[1] * w[1] + v[2] * w[2]) / (v[0] ** 2 + v[1] ** 2 + v[2] ** 2), 0, 1), e = w.reduce((s, x, k) => s + (x - v[k] * t) ** 2, 0); if (e < best) { best = e; d = p[0] + (q[0] - p[0]) * t } }
