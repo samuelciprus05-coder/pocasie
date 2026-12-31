@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 29;
+const VERSION = 30;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), root = document.documentElement, KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -42,6 +42,8 @@ function agree(...lists) {
   const s = Math.max(...lists.map(a => a.at(-1) - a[0]));
   return s <= 3 ? ['good', 'Väčšina modelov sa zhoduje'] : s <= 6 ? ['mid', 'Modely sa trochu líšia'] : ['bad', 'Modely sa výrazne líšia'];
 }
+// What the dots of the days mean, under the days
+const DOTS = `<div class="dots"><p>Bodka ukazuje, ako sa modely zhodujú na teplote:</p>${[['good', 'Zhodujú sa, rozdiel do 3°'], ['mid', 'Trochu sa líšia, rozdiel do 6°'], ['bad', 'Výrazne sa líšia, deň je neistý'], ['', 'Málo modelov na porovnanie']].map(([c, w]) => `<p><span class="dot ${c}"></span>${w}</p>`).join('')}</div>`;
 const toward = from => from == null ? '–' : ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'][Math.round(from / 45) % 8];
 const STOPS = [[-15, 90, 110, 255], [-5, 50, 145, 255], [3, 90, 200, 250], [11, 110, 215, 150], [18, 205, 215, 70], [26, 255, 170, 50], [34, 255, 85, 65]];
 function tint(t) {
@@ -387,7 +389,7 @@ function forecast(g) {
     }
     const s = hrs('wind_speed_10m', j), g = hrs('wind_gusts_10m', j), xy = a => a.map((v, n) => `${(n * 108 / 23).toFixed(1)} ${(30 - v / top * 28).toFixed(1)}`);
     return start('wi') + `<svg viewBox="0 0 108 32" width="108" height="32" aria-hidden="true"><path d="M${xy(g).join('L')}L${xy(s).reverse().join('L')}z" fill="#3ed6c64d"/><path d="M${xy(s).join('L')}" fill="none" stroke="#3ed6c6" stroke-width="2.500" stroke-linejoin="round"/></svg><span class="r">${num(Math.min(...s))} – ${num(Math.max(...g))} <span class="u">km/h</span></span></button>`;
-  }).join(''));
+  }).join('') + (tab === 'temp' ? DOTS : ''));
   g.dayst.textContent = `Predpoveď na ${js.length} ${js.length === 1 ? 'deň' : js.length < 5 ? 'dni' : 'dní'}`;
 }
 // Another tab: the mark slides, the heading changes at once and the numbers fade into the new ones
