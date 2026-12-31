@@ -3,7 +3,7 @@
 // Bratislava = iné mesto, Bratislava, teplota = oboje. Dáta: Open-Meteo.com
 const MODELS = ["ecmwf_ifs025", "icon_seamless", "meteofrance_seamless", "ukmo_seamless", "gfs_seamless"];
 const HOUR = 3600000, STRONG = 50, STORM = 80; // nárazy vetra v km/h
-const INK = "#FFFFFF", GRAY = "#B3B3B3", RED = "#FD1C1E", PAGE = "https://samuelciprus05-coder.github.io/pocasie/";
+const INK = "#FFFFFF", GRAY = "#D5E6F8", WARM = "#FFC45C", RAIN = "#8FD6FF", SKY = ["#17427A", "#2E6CAE"], PAGE = "https://samuelciprus05-coder.github.io/pocasie/";
 
 // ---------- Výpočty, rovnaké ako v appke Počasie 5 ----------
 // Pocitová teplota: v chlade z vetra (Environment Canada), od 27 °C z vlhkosti, medzi tým skutočná teplota
@@ -91,7 +91,6 @@ async function load(city) {
 
 // ---------- Kreslenie ----------
 const deg = v => String(Math.round(v) || 0).replace("-", "−") + "°";
-const mix = f => "#" + [[255, 253], [255, 28], [255, 30]].map(([a, b]) => Math.round(a + (b - a) * f).toString(16).padStart(2, "0")).join("");
 const bold = n => Font.boldSystemFont(n), plain = n => Font.regularSystemFont(n);
 function write(c, s, x, y, width, size, font, color, align = "left") {
   // Dlhší text sa zmenší, aby sa nezalomil
@@ -101,24 +100,22 @@ function write(c, s, x, y, width, size, font, color, align = "left") {
   c.drawTextInRect(s, new Rect(x, y + (size - n) * .6, width, size * 1.35));
 }
 const hourMarks = (c, x, y, W, items) => items.forEach(([at, s]) => write(c, s, x + Math.min(Math.max(at - 18, 0), W - 36), y, 36, 13, plain, GRAY, at < 18 ? "left" : at > W - 18 ? "right" : "center"));
-function bar(c, x, y, w, h, on) {
-  if (!on) { const p = new Path(); p.addRoundedRect(new Rect(x, y, w, h), Math.min(5, h / 2), Math.min(5, h / 2)); c.addPath(p); c.setFillColor(new Color(RED, .32)); c.fillPath(); return; }
-  // Z bielej do červenej: po riadkoch, so zaoblenými rohmi
-  for (let i = 0; i < h; i++) { const e = Math.max(0, 5 - Math.min(i + .5, h - i - .5)), cut = 5 - Math.sqrt(25 - e * e); c.setFillColor(new Color(mix(i / h))); c.fillRect(new Rect(x + cut, y + i, w - 2 * cut, 1)); }
+function bar(c, x, y, w, h, color, strength) {
+  const p = new Path(); p.addRoundedRect(new Rect(x, y, w, h), Math.min(5, h / 2), Math.min(5, h / 2)); c.addPath(p); c.setFillColor(new Color(color, strength)); c.fillPath();
 }
 function rainBlock(c, w, now, x, y, W, H, big) {
   const r = rainOf(w, now), n = W > 200 ? 12 : 7, start = r.from > n - 3 ? r.from - 2 : 0, list = r.ahead.slice(start, start + n), step = W / n, wide = Math.round(step * .74), size = big ? 20 : 17;
   const top = Math.round(y + size * 1.2 + 26), h = Math.floor(y + H - 20 - top), mid = i => wide / 2 + i * (W - wide) / (n - 1);
   write(c, r.title, x, y, W, size, bold, INK); write(c, r.line, x, y + size * 1.2 + 3, W, 15, plain, GRAY);
-  list.forEach((q, i) => { const tall = Math.max(6, Math.round(h * Math.min(1, r.wind ? q.g / 100 : q.p / 100))); bar(c, x + mid(i) - wide / 2, top + h - tall, wide, tall, r.wind ? q.g >= STRONG : q.p >= 50); });
+  list.forEach((q, i) => { const tall = Math.max(6, Math.round(h * Math.min(1, r.wind ? q.g / 100 : q.p / 100))); bar(c, x + mid(i) - wide / 2, top + h - tall, wide, tall, r.wind || q.snow ? INK : RAIN, (r.wind ? q.g >= STRONG : q.p >= 50) ? 1 : .4); });
   hourMarks(c, x, top + h + 3, W, list.map((q, i) => [mid(i), hourAt(w, q.at), i]).filter(q => q[2] % 2 === 0));
 }
 function tempBlock(c, w, now, x, y, W, H, big) {
   const found = w.hours.filter(h => dayAt(w, h.at) === dayAt(w, now)), list = found.length > 1 ? found : w.hours.slice(-24), exact = nowOf(w, now), size = big ? 28 : 20;
   const top = Math.round(y + size * 1.2 + 28), h = Math.floor(y + H - 20 - top), all = [...list.flatMap(q => [q.t, q.f]), exact.t, exact.f], lo = Math.min(...all), span = Math.max(4, Math.max(...all) - lo);
   const X = i => i * W / (list.length - 1), Y = v => 6 + (1 - (v - lo) / span) * (h - 12);
-  write(c, deg(exact.t), x, y, W / 2, size, bold, INK); write(c, deg(exact.f), x + W / 2, y, W / 2, size, bold, RED, "right");
-  write(c, "teplota", x, y + size * 1.2, W / 2, 15, plain, GRAY); write(c, "pocitovo", x + W / 2, y + size * 1.2, W / 2, 15, plain, RED, "right");
+  write(c, deg(exact.t), x, y, W / 2, size, bold, INK); write(c, deg(exact.f), x + W / 2, y, W / 2, size, bold, WARM, "right");
+  write(c, "teplota", x, y + size * 1.2, W / 2, 15, plain, GRAY); write(c, "pocitovo", x + W / 2, y + size * 1.2, W / 2, 15, plain, WARM, "right");
   // Hladká krivka cez stredy medzi hodinami, ako body
   const curve = key => {
     const p = list.map((q, i) => [X(i), Y(q[key])]), out = [p[0]]; let a = p[0];
@@ -126,27 +123,26 @@ function tempBlock(c, w, now, x, y, W, H, big) {
     return [...out, p.at(-1)];
   };
   const cold = curve("f"), warm = curve("t");
-  // Červená plocha pod pocitovou teplotou, nadol slabne
+  // Oranžová plocha pod pocitovou teplotou, nadol slabne
   let j = 0;
   for (let i = 0; i < W; i += 2) {
     while (j < cold.length - 2 && cold[j + 1][0] < i + 1) j++;
     const [a, b] = [cold[j], cold[j + 1]], from = Math.round(a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (i + 1 - a[0]) / (b[0] - a[0] || 1))));
-    for (let v = from; v < h; v += 3) { c.setFillColor(new Color(RED, .5 * (1 - v / h))); c.fillRect(new Rect(x + i, top + v, Math.min(2, W - i), Math.min(3, h - v))); }
+    for (let v = from; v < h; v += 3) { c.setFillColor(new Color(WARM, .4 * (1 - v / h))); c.fillRect(new Rect(x + i, top + v, Math.min(2, W - i), Math.min(3, h - v))); }
   }
   const stroke = (points, color) => {
     const p = new Path(); points.forEach(([a, b], i) => i ? p.addLine(new Point(x + a, top + b)) : p.move(new Point(x + a, top + b)));
     c.addPath(p); c.setStrokeColor(new Color(color)); c.setLineWidth(3); c.strokePath();
     c.setFillColor(new Color(color)); for (const [a, b] of [points[0], points.at(-1)]) c.fillEllipse(new Rect(x + a - 1.5, top + b - 1.5, 3, 3));
   };
-  stroke(cold, RED); stroke(warm, INK);
+  stroke(cold, WARM); stroke(warm, INK);
   const here = Math.min(Math.max(X(Math.min(Math.max((now - list[0].at) / HOUR, 0), list.length - 1)), 5.5), W - 5.5);
-  for (const [v, color] of [[exact.f, RED], [exact.t, INK]]) { c.setFillColor(new Color(color)); c.fillEllipse(new Rect(x + here - 5.5, top + Y(v) - 5.5, 11, 11)); }
+  for (const [v, color] of [[exact.f, WARM], [exact.t, INK]]) { c.setFillColor(new Color(color)); c.fillEllipse(new Rect(x + here - 5.5, top + Y(v) - 5.5, 11, 11)); }
   hourMarks(c, x, top + h + 3, W, [6, 12, 18].filter(i => list[i]).map(i => [X(i), hourAt(w, list[i].at)]));
 }
 function picture(family, { w, why }, city, warmFirst, now) {
   const [width, height] = family === "large" || family === "extraLarge" ? [342, 358] : family === "medium" ? [342, 162] : [162, 162], M = 20, W = width - 2 * M, H = height - 2 * M;
-  const c = new DrawContext(); c.size = new Size(width, height); c.opaque = true; c.respectScreenScale = true;
-  c.setFillColor(new Color("#000000")); c.fillRect(new Rect(0, 0, width, height));
+  const c = new DrawContext(); c.size = new Size(width, height); c.opaque = false; c.respectScreenScale = true;
   if (!w) { write(c, why[0], M, M + H - 44, W, 17, bold, INK); write(c, why[1], M, M + H - 20, W, 13, plain, GRAY); return c.getImage(); }
   const order = warmFirst ? [tempBlock, rainBlock] : [rainBlock, tempBlock], old = now - w.at > 3 * HOUR ? "údaje z " + hourAt(w, w.at) + ":00" : "";
   if (height > 200) {
@@ -176,7 +172,7 @@ const data = await load(city);
 let widget;
 if (family.startsWith("accessory")) widget = lockScreen(family, data, Date.now());
 else {
-  widget = new ListWidget(); widget.backgroundColor = new Color("#000000"); widget.setPadding(0, 0, 0, 0);
+  widget = new ListWidget(); const sky = new LinearGradient(); sky.colors = SKY.map(x => new Color(x)); sky.locations = [0, 1]; widget.backgroundGradient = sky; widget.setPadding(0, 0, 0, 0);
   const image = widget.addImage(picture(family, data, city, warmFirst, Date.now())); image.centerAlignImage(); image.applyFittingContentMode();
 }
 widget.url = PAGE; widget.refreshAfterDate = new Date(Date.now() + 15 * 60000);
