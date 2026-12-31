@@ -6,7 +6,7 @@
 .night{--a:#121831;--b:#2c3059;--c:#5f4d66;--card:#1b22488c}.dull{--a:#171b2c;--b:#2b2f42;--c:#443f50;--card:#1a1e3099}
 /* Nothing here scrolls as a web page does; every screen has its own scrolling part.
    With an older icon iOS paints the strip under the clock in the background colour of html, so it follows what is on screen */
-html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+html,body{height:var(--doc,100%);overflow:hidden;overscroll-behavior:none}
 html{background:var(--a);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 html[data-top=list]{background:#14162a}html[data-top=map]{background:#23262d}html[data-sheet]{background:color-mix(in srgb,var(--a),#000 55%)}html[data-top=map][data-sheet]{background:#101114}
 body{color:#fff;font:16px/1.35 -apple-system,system-ui,sans-serif;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default}
@@ -22,7 +22,7 @@ h1,h2{font-weight:600}h2{font-size:16px}
 .spin{display:block;width:30px;height:30px;margin:0 auto;border-radius:50%;background:repeating-conic-gradient(from -6deg,#fff 0 12deg,#0000 12deg 45deg);-webkit-mask:radial-gradient(#0000 6.5px,#000 7px 14px,#0000 14.5px),conic-gradient(#0002,#000);-webkit-mask-composite:source-in;mask:radial-gradient(#0000 6.5px,#000 7px 14px,#0000 14.5px),conic-gradient(#0002,#000);mask-composite:intersect;animation:spin .9s steps(8) infinite}@keyframes spin{to{transform:rotate(1turn)}}
 
 /* The three screens */
-#home,#list,#map{position:fixed;inset:0;overflow:hidden}#list{z-index:1;background:#14162a}#home{z-index:2}#map{z-index:3;background:#23262d}#home.away{visibility:hidden}
+#home,#list,#map{position:fixed;inset:0 0 calc(-1*var(--gap,0px));overflow:hidden}#list{z-index:1;background:#14162a}#home{z-index:2}#map{z-index:3;background:#23262d}#home.away{visibility:hidden}
 #sky,#sky i,#fx{position:absolute;inset:0;width:100%;height:100%}#sky i{background:linear-gradient(var(--a) var(--st),var(--b) 60%,var(--c))}
 /* Under a solid strip with the clock the moving things begin softly */
 [data-flat] #fx{-webkit-mask:linear-gradient(#0000,#000 90px);mask:linear-gradient(#0000,#000 90px)}
@@ -124,7 +124,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;marg
 #radar .pin.big{transform:translate(-50%,-76px)}#radar .pin.big b{position:relative;width:60px;height:60px;border-radius:30px;font-size:20px;line-height:22px;align-content:center;margin-bottom:17px}.pin.big b:before{content:"";position:absolute;left:50%;bottom:-7px;width:16px;height:12px;margin-left:-8px;background:inherit;clip-path:polygon(0 0,100% 0,50% 100%);z-index:-1}#radar .pin.big.wind b:before{background:#fff;bottom:-9px}.pin.big b:after{content:"";position:absolute;left:50%;top:calc(100% + 7px);width:8px;height:8px;margin-left:-4px;border-radius:4px;background:#1c1d24;box-shadow:0 0 0 1px #fff6}.pin.big.wind b:after{background:#fff}.pin b small{font-size:10px;line-height:11px;font-weight:600;color:#ffffffc4}.pin b svg{display:block}.pin.big.temp svg,.pin.big.air svg{position:absolute;inset:0;width:60px;height:60px}.pin b em{position:absolute;bottom:2px;display:flex;gap:5px;font:600 10px/12px -apple-system,system-ui,sans-serif}.pin b i{font-style:normal}
 
 /* The window from below */
-#sheet{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;background:none;color:#fff;overflow:hidden;overflow:clip;outline:0}#sheet::backdrop{background:none}#shade{position:absolute;inset:0;background:#0000008c}
+#sheet{position:fixed;inset:0;width:100%;height:calc(100% + var(--gap,0px));max-width:none;max-height:none;padding:0;border:0;background:none;color:#fff;overflow:hidden;overflow:clip;outline:0}#sheet::backdrop{background:none}#shade{position:absolute;inset:0;background:#0000008c}
 #panel{position:absolute;inset:calc(8px + var(--st)) 0 0;max-width:600px;margin:0 auto;border-radius:32px 32px 0 0;background:#1c1c1e;overflow:hidden;will-change:transform}
 #dhead{position:absolute;z-index:2;top:0;left:0;right:0;height:72px;display:grid;place-items:center;background:linear-gradient(#1c1c1e 60px,#1c1c1e00);pointer-events:none}#dhead>*{pointer-events:auto}#dclose{position:absolute;left:14px;top:12px;width:44px;height:44px;border-radius:22px;background:#3a3a3e;display:grid;place-items:center}#dtitle{display:flex;gap:8px;align-items:center;font-size:17px}
 #dscroll{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior:none;padding:72px 0 calc(30px + var(--sb));scrollbar-width:none}#dbody{padding:0 16px}
@@ -138,7 +138,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;marg
 .alarm{background:#2c2c2e;border-radius:18px;padding:14px 16px;margin-bottom:12px}.alarm h3{display:flex;gap:10px;align-items:center;margin:0!important;font-size:17px!important}.alarm svg{flex:none;color:#ffd60a}.alarm.w3 svg{color:#ff9f0a}.alarm.w4 svg{color:#ff6b61}.alarm p{margin-top:10px;font-size:15px;white-space:pre-line;overflow-wrap:anywhere;color:#ffffffd9;-webkit-user-select:text;user-select:text}.alarm .dsub{margin-top:4px}
 
 #update{position:fixed;z-index:9;top:calc(8px + var(--st));left:12px;right:12px;max-width:576px;margin:0 auto;display:flex;align-items:center;gap:6px;min-height:60px;font-size:clamp(12px,3.75vw,16px);white-space:nowrap;background:#2b3f8f;border-radius:30px;padding:8px 8px 8px 20px;box-shadow:0 6px 24px #0008;animation:fall .5s var(--ease)}@keyframes fall{from{transform:translateY(calc(-100% - 20px - var(--st)))}}#newver{flex:1;font-weight:600}#update button{height:44px;padding:0 .75em;border-radius:22px;background:#fff2}#upnow{background:#fff!important;color:#1b2248;font-weight:600}#update:has(#upnow:disabled) button{display:none}
-#toast{position:fixed;z-index:9;left:50%;bottom:calc(76px + var(--sb));transform:translateX(-50%);width:max-content;max-width:90vw;background:#2a2a3af2;border-radius:22px;padding:12px 18px;font-size:15px;animation:toast .4s var(--ease)}@keyframes toast{from{opacity:0;transform:translate(-50%,24px) scale(.92)}}
+#toast{position:fixed;z-index:9;left:50%;bottom:calc(76px + var(--sb) - var(--gap,0px));transform:translateX(-50%);width:max-content;max-width:90vw;background:#2a2a3af2;border-radius:22px;padding:12px 18px;font-size:15px;animation:toast .4s var(--ease)}@keyframes toast{from{opacity:0;transform:translate(-50%,24px) scale(.92)}}
 /* The narrowest phones, also a phone with the display zoomed */
 @media(max-width:374px){.split{gap:8px;font-size:14px}.split dl div{gap:8px}.ttl{font-size:13px}.sub{font-size:11.5px}.tabs{width:118px}.d{grid-template-columns:50px 40px 38px 1fr 38px 9px;gap:6px}.d.two{grid-template-columns:50px 84px 1fr 46px}.d.wi{grid-template-columns:50px 84px 1fr}.d.two>svg,.d.wi>svg{width:84px}table{font-size:14px}#spans button{width:46px}.edit .go b{font-size:16px}.edit .go .t{font-size:24px}#dval{font-size:27px}#dval small{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*,:before,:after{animation-duration:.01s!important;transition-duration:.01s!important}.spin{animation-duration:2s!important}}

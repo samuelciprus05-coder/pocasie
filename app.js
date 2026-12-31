@@ -1,5 +1,5 @@
 // Raise by 1 with every release: the app compares this line with the one on the internet
-const VERSION = 27;
+const VERSION = 28;
 // Forecast = the median of five weather models, so one model that is off does not spoil it
 const MODELS = {ecmwf_ifs025: 'ECMWF (Európa)', icon_seamless: 'ICON (Nemecko)', meteofrance_seamless: 'Météo-France', ukmo_seamless: 'UK Met Office', gfs_seamless: 'GFS (USA)'};
 const $ = id => document.getElementById(id), root = document.documentElement, KEYS = Object.keys(MODELS), API = 'https://api.open-meteo.com/v1/forecast?timezone=auto&wind_speed_unit=kmh&';
@@ -128,7 +128,7 @@ function head(g) {
     const o = on ? clamp((r.bottom - edge - h.offsetHeight - 30) / 34, 0, 1) : 1; if ((c.seen ?? 1) !== o) c.style.opacity = c.seen = o;
   }
   if (g === cur) held ? Sky.calm(edge, edge + 70) : Sky.calm();
-  if (g === cur && !root.dataset.view && g.rainmap.getBoundingClientRect().top < innerHeight + 300) dispatchEvent(new Event('nearmap'));
+  if (g === cur && !root.dataset.view && g.rainmap.getBoundingClientRect().top < tall() + 300) dispatchEvent(new Event('nearmap'));
 }
 // While a page goes aside the sky behind it changes, so what is under the waiting headings is cut off instead of covered
 function cover(g, on) {
@@ -150,7 +150,7 @@ function play(moves, done) {
   const a = moves.map(([e, from, to, o]) => e.animate([from, to], {duration: 460, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both', ...o})), mine = ending = () => { a.forEach(x => x.cancel()); done() };
   Promise.all(a.map(x => x.finished)).then(() => { if (ending === mine) end() }, () => {});
 }
-const hole = r => ({clipPath: `inset(${r.top.toFixed(1)}px ${(innerWidth - r.right).toFixed(1)}px ${(innerHeight - r.bottom).toFixed(1)}px ${r.left.toFixed(1)}px round 20px)`}), WHOLE = {clipPath: 'inset(0px 0px 0px 0px round 0px)'};
+const hole = r => ({clipPath: `inset(${r.top.toFixed(1)}px ${(innerWidth - r.right).toFixed(1)}px ${(tall() - r.bottom).toFixed(1)}px ${r.left.toFixed(1)}px round 20px)`}), WHOLE = {clipPath: 'inset(0px 0px 0px 0px round 0px)'};
 // from: the part of the screen that a page or the map grows from and shrinks to
 function view(v, from) {
   const was = root.dataset.view ?? ''; end(); if (v === was) return; arrive(true);
@@ -165,7 +165,7 @@ function view(v, from) {
   }
   // The card of the place grows into its page and the page shrinks into its card
   const c = $('cards').querySelector(`[data-go="${at}"]`); if (v) c?.scrollIntoView({block: 'nearest'});
-  const r = from ?? (v || was ? c?.getBoundingClientRect() : null) ?? {left: 16, right: innerWidth - 16, top: innerHeight * .3, bottom: innerHeight * .3 + 108}, ghost = !from && c?.cloneNode(true), page = [box, $('dock')], far = {transform: 'scale(.93)', opacity: 0}, near = {transform: 'scale(1)', opacity: 1}, yes = {opacity: 1}, no = {opacity: 0};
+  const r = from ?? (v || was ? c?.getBoundingClientRect() : null) ?? {left: 16, right: innerWidth - 16, top: tall() * .3, bottom: tall() * .3 + 108}, ghost = !from && c?.cloneNode(true), page = [box, $('dock')], far = {transform: 'scale(.93)', opacity: 0}, near = {transform: 'scale(1)', opacity: 1}, yes = {opacity: 1}, no = {opacity: 0};
   if (ghost) { ghost.removeAttribute('data-go'); ghost.style.cssText += `position:absolute;z-index:3;margin:0;pointer-events:none;left:${r.left}px;top:${r.top}px;width:${r.right - r.left}px;height:${r.bottom - r.top}px`; home.append(ghost) }
   const over = () => { if (ghost) ghost.remove(); done() };
   if (v) play([[home, WHOLE, hole(r)], [list, far, near], ...page.map(e => [e, yes, no, {duration: 200}]), ...(ghost ? [[ghost, no, yes, {duration: 200, delay: 170}]] : [])], over);

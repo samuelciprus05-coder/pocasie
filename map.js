@@ -267,7 +267,7 @@ const Radar = (() => {
   let mini, miniRain, towns, miniAt = 0, latest, spot = '', busy = false;
   const tiny = Object.assign(document.createElement('div'), {id: 'mini-map', ariaHidden: true}), stamp = Object.assign(document.createElement('span'), {id: 'mini-time'});
   async function small() {
-    if (busy || moving || root.dataset.view || document.hidden || !cur?.shown || cur.rainmap.getBoundingClientRect().top > innerHeight + 300) return;
+    if (busy || moving || root.dataset.view || document.hidden || !cur?.shown || cur.rainmap.getBoundingClientRect().top > tall() + 300) return;
     const p = here(), b = brief(p), mark = [cur.key, id(p), b && deg(b.temp)].join(); if (tiny.parentNode === cur.map && mark === spot && Date.now() - miniAt < 3e5) return;
     busy = true;
     try {

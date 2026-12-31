@@ -1,3 +1,18 @@
+// When iOS lets the page go under the clock, it makes it shorter by just the height of the clock, and a bare strip stays at the bottom.
+// Then the document and all screens are made that much longer (--doc, --gap in style.css).
+let gap = 0;
+const tall = () => innerHeight + gap;
+function stretch() {
+  const css = document.documentElement.style, st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0, up = innerWidth === screen.width, g = screen.height - innerHeight, was = gap;
+  gap = navigator.standalone && up && st > 0 && Math.abs(g - st) < 3 ? g : 0;
+  css.setProperty('--gap', gap + 'px');
+  // The document keeps its length even if iOS then gives the page the whole height, or the two would take turns
+  if (gap) css.setProperty('--doc', screen.height + 'px'); else if (!up) css.removeProperty('--doc');
+  return gap !== was;
+}
+stretch(); addEventListener('resize', stretch);
+{ const again = () => stretch() && dispatchEvent(new Event('resize')); for (const t of ['load', 'pageshow', 'orientationchange']) addEventListener(t, () => { again(); setTimeout(again, 400) }); document.addEventListener('visibilitychange', again) }
+
 // The sky behind the forecast: two layers of colour, so that one place can change into another under the finger, and moving stars, clouds, rain or snow.
 // A look is {cls, stars, sun, night, clouds, wet}; cls is the class with the colours in style.css
 const Sky = (() => {
@@ -32,13 +47,13 @@ const Sky = (() => {
   const clamp1 = (x, m) => Math.max(-m, Math.min(m, x));
   let now = null, key = '', last = 0;
   function make(m) {
-    const d = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+    const d = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = tall();
     cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); now = scene(m, W, H); frame(g, now, 0, 0); calmBand(0);
   }
   const use = m => { const k = JSON.stringify({...m, cls: 0}); if (k !== key) { key = k; make(m) } };
   const covered = () => !!document.documentElement.dataset.view && !document.querySelector('#home.moving');
   function loop(t) { requestAnimationFrame(loop); if (!now || still.matches || t - last < 33 || covered()) return; const dt = Math.min((t - last) / 1000, .1); frame(g, now, t, dt); calmBand(dt); last = t }
-  addEventListener('resize', () => { if (now && (innerWidth !== now.W || innerHeight > now.H)) make(now.m) });
+  addEventListener('resize', () => { if (now && (innerWidth !== now.W || tall() > now.H)) make(now.m) });
   requestAnimationFrame(loop);
   let change = [];
   const settle = () => { change.forEach(a => a.cancel()); change = [] };
