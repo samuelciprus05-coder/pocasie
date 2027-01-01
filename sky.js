@@ -3,9 +3,11 @@
 let full = 0;
 const tall = () => full || innerHeight;
 function stretch() {
-  const css = document.documentElement.style, st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0, g = screen.height - innerHeight, was = full;
-  // Once found, it holds until the phone is turned: a keyboard must not change it
-  full = navigator.standalone && innerWidth === screen.width && (full === screen.height || st > 0 && (Math.abs(g) < 3 || Math.abs(g - st) < 3)) ? screen.height : 0;
+  const css = document.documentElement.style, st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0, was = full;
+  // screen has the sides of an upright device even when it lies, so the height is the side that is not the width. A window on an iPad has neither.
+  const sides = [screen.width, screen.height].sort((a, b) => a - b), high = innerWidth === sides[0] ? sides[1] : innerWidth === sides[1] ? sides[0] : 0, g = high - innerHeight;
+  // Once found on a phone, it holds until the phone is turned: a keyboard must not change it
+  full = navigator.standalone && high && (full === high && sides[0] < 600 || st > 0 && g > -3 && g < st + 12) ? high : 0;
   if (full) css.setProperty('--full', full + 'px'); else css.removeProperty('--full');
   return full !== was;
 }
