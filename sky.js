@@ -1,14 +1,13 @@
-// When iOS lets the page go under the clock, it makes it shorter by just the height of the clock, and a bare strip stays at the bottom.
-// Then the document and all screens are made that much longer (--doc, --gap in style.css).
-let gap = 0;
-const tall = () => innerHeight + gap;
+// When iOS lets the page go under the clock, it may say the page is shorter by the height of the clock, and now and then really make it so.
+// Both can change by themselves, so there every screen gets the height of the whole phone (--full in style.css), whatever iOS says.
+let full = 0;
+const tall = () => full || innerHeight;
 function stretch() {
-  const css = document.documentElement.style, st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0, up = innerWidth === screen.width, g = screen.height - innerHeight, was = gap;
-  gap = navigator.standalone && up && st > 0 && Math.abs(g - st) < 3 ? g : 0;
-  css.setProperty('--gap', gap + 'px');
-  // The document keeps its length even if iOS then gives the page the whole height, or the two would take turns
-  if (gap) css.setProperty('--doc', screen.height + 'px'); else if (!up) css.removeProperty('--doc');
-  return gap !== was;
+  const css = document.documentElement.style, st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0, g = screen.height - innerHeight, was = full;
+  // Once found, it holds until the phone is turned: a keyboard must not change it
+  full = navigator.standalone && innerWidth === screen.width && (full === screen.height || st > 0 && (Math.abs(g) < 3 || Math.abs(g - st) < 3)) ? screen.height : 0;
+  if (full) css.setProperty('--full', full + 'px'); else css.removeProperty('--full');
+  return full !== was;
 }
 stretch(); addEventListener('resize', stretch);
 { const again = () => stretch() && dispatchEvent(new Event('resize')); for (const t of ['load', 'pageshow', 'orientationchange']) addEventListener(t, () => { again(); setTimeout(again, 400) }); document.addEventListener('visibilitychange', again) }
